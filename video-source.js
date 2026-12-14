@@ -1,4 +1,4 @@
-/* Large videos are stored as small GitHub files and restored byte-for-byte for playback. */
+/* Prefer seekable MP4 renditions. Retain verified source parts for fallback and new uploads. */
 (()=>{
  'use strict';
  const records=new Map(),active=new Set();
@@ -29,10 +29,35 @@
   if(hash!==manifest.sha256)throw new Error('视频完整性检查失败');
   return blob;
  }
+ const streams=new Map([
+  ['/assets/uploads/f40d570169b82c0846cf915c54cb4e567d299f80041bf88eab441e98b7da06b3.video.json','f40d5'],
+  ['/assets/uploads/0965c19e317d806e3bfa53a1645c4f15b980a1b4662a503659d4926c94421f31.video.json','0965c'],
+  ['/assets/uploads/ddcbe9a9cd7cab18d9e42f50875924ca9462c1114991eded0fe5a1863d70c792.video.json','ddcbe'],
+  ['/assets/uploads/a332b41aecb4786da8d219aebd457aafb8991c798c8df939322d54ae206c8ac8.video.json','a332b']
+ ]);
+ function playStream(video,key,shouldPlay,restore){
+  const network=navigator.connection;
+  const compact=matchMedia('(max-width: 740px)').matches || network?.saveData ||
+    ['slow-2g','2g','3g'].includes(network?.effectiveType) || (network?.downlink>0 && network.downlink<5);
+  const variants=compact?['-small','']:['','-small'];
+  function select(){
+   const suffix=variants.shift();
+   if(suffix===undefined){restore();return;}
+   video.addEventListener('error',select,{once:true});
+   video.src='/assets/play-v1/'+key+suffix+'.mp4';
+   if(shouldPlay())video.play().catch(()=>{});
+  }
+  select();
+ }
  window.attachPortfolioVideo=(video,src,shouldPlay=()=>false)=>{
   if(video.dataset.mediaSource===src)return;
   video.dataset.mediaSource=src;
   if(!src.endsWith('.video.json')){video.src=src;return;}
+  const key=streams.get(src);
+  if(key){playStream(video,key,shouldPlay,()=>restoreSource(video,src,shouldPlay));return;}
+  restoreSource(video,src,shouldPlay);
+ };
+ function restoreSource(video,src,shouldPlay){
   const entry={video,url:null,seen:video.isConnected};active.add(entry);
   video.setAttribute('aria-label','视频正在加载');
   const status=document.createElement('span');status.textContent='视频加载中…';status.style.cssText='position:absolute;left:12px;bottom:12px;z-index:3;padding:6px 10px;border-radius:4px;background:#000b;color:white;font-size:12px;pointer-events:none';video.parentElement?.append(status);entry.status=status;
