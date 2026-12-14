@@ -6,14 +6,24 @@
   const response=await fetch(src);if(!response.ok)throw new Error('视频清单加载失败');
   const manifest=await response.json();
   if(manifest.version!==1||!['video/mp4','video/webm','video/quicktime'].includes(manifest.type)||!Array.isArray(manifest.parts)||manifest.parts.length>20||manifest.size>100000000)throw new Error('视频清单无效');
-  const chunks=[];let size=0;
+  const chunks=[];let size=0,next=0;
+  const controller=new AbortController();
   for(const part of manifest.parts){
    if(!/^\/assets\/uploads\/[a-f0-9]{64}\.part-\d+\.bin$/.test(part.path))throw new Error('视频分段地址无效');
-   const res=await fetch(part.path);if(!res.ok)throw new Error('视频分段加载失败');
-   const bytes=await res.arrayBuffer();if(bytes.byteLength!==part.size)throw new Error('视频分段不完整');
-   chunks.push(bytes);size+=bytes.byteLength;if(size>100000000)throw new Error('视频大小无效');
+   if(!Number.isSafeInteger(part.size)||part.size<0)throw new Error('视频分段大小无效');
+   size+=part.size;
   }
   if(size!==manifest.size)throw new Error('视频文件不完整');
+  async function worker(){
+   while(next<manifest.parts.length){
+   const index=next++,part=manifest.parts[index];
+   const res=await fetch(part.path,{signal:controller.signal});if(!res.ok)throw new Error('视频分段加载失败');
+   const bytes=await res.arrayBuffer();if(bytes.byteLength!==part.size)throw new Error('视频分段不完整');
+   chunks[index]=bytes;
+   }
+  }
+  try{await Promise.all(Array.from({length:navigator.connection?.saveData?1:3},worker));}
+  catch(error){controller.abort();throw error;}
   const blob=new Blob(chunks,{type:manifest.type});
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==manifest.sha256)throw new Error('视频完整性检查失败');
