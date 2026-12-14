@@ -14,7 +14,7 @@
  return {width,nodes,items:list};}
  const defaultPhotos=['/assets/cecile-portrait.jpg','/assets/about-portrait-2.jpg','/assets/about-portrait-3.jpg','/assets/about-portrait-4.jpg'];
  function photoSources(h){return defaultPhotos.map((fallback,i)=>{const src=h.photos?.[i]?.src;return typeof src==='string'&&(/^(?:\/assets\/|\.\.\/assets\/|assets\/|data:image\/(?:jpeg|png|webp);base64,)/.test(src))?src:fallback;});}
- function photos(stage,mode,h){stage.dataset.mode=mode;photoSources(h).forEach((src,i)=>{const img=document.createElement('img');img.className='hc-photo hc-photo-'+i;img.src=src;img.alt='';img.draggable=false;stage.append(img);});}
+ function photos(stage,mode,h){stage.dataset.mode=mode;photoSources(h).forEach((src,i)=>{const img=document.createElement('img');img.className='hc-photo hc-photo-'+i;if(stage.dataset.deferPhotos)img.dataset.src=src;else img.src=src;img.alt='';img.draggable=false;stage.append(img);});}
  function themeTextColor(color) {
    return /^#(?:000000|080808)$/i.test(color)
      ? `var(--hc-dark-text, ${color})`
@@ -30,6 +30,14 @@
  function draw(stage,h,mode,editable=false){const l=layout(h,mode);stage.replaceChildren();stage.style.width=l.width+'px';photos(stage,mode,h);for(const item of l.items){const el=document.createElement(editable?'div':item.kind==='greeting'?'h2':item.kind==='title'?'h3':'p');el.className='hc-node hc-'+item.kind;el.dataset.node=item.id;el.textContent=item.text|| (editable?'点击左侧输入文字':'');style(el,l.nodes[item.id]);renderText(el,h,item,editable);if(editable){el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',item.label+'，拖动调整位置');handles(el);}stage.append(el);}return l;}
  function height(stage){const mobile=stage.dataset.mode==='mobile';return Math.max(mobile?900:460,...[...stage.querySelectorAll('.hc-node')].map(el=>el.offsetTop+Math.max(el.offsetHeight,el.scrollHeight)+(mobile?230:65)));}
  function fit(stage,host,width,expand=false){const scale=expand?host.clientWidth/width:Math.min(1,host.clientWidth/width);stage.style.transform=`scale(${scale})`;const h=height(stage);stage.style.height=h+'px';host.style.height=h*scale+'px';return scale;}
- function publish(h){const sources=photoSources(h);document.querySelectorAll('.about-collage-photo').forEach((img,i)=>{if(sources[i]){img.src=sources[i];img.alt=['左上照片','右上照片','左下照片','右下照片'][i];}});const host=document.querySelector('.about-greeting-wrap');if(!host||!h.canvas?.enabled)return;const container=host.closest('.about-container');container.classList.add('hello-custom');container.removeAttribute('aria-labelledby');container.setAttribute('aria-label','Hello · 关于我');host.replaceChildren();const viewport=document.createElement('div'),stage=document.createElement('div');viewport.className='hc-viewport';stage.className='hc-stage';viewport.append(stage);host.append(viewport);let mode;const refresh=()=>{const next=window.innerWidth<=740?'mobile':'desktop';if(next!==mode){mode=next;draw(stage,h,mode);}fit(stage,viewport,mode==='mobile'?390:900,true);};new ResizeObserver(refresh).observe(viewport);window.addEventListener('resize',refresh);document.fonts?.ready.then(refresh);refresh();}
+ function publish(h){const sources=photoSources(h);document.querySelectorAll('.about-collage-photo').forEach((img,i)=>{if(sources[i]&&!h.canvas?.enabled){img.src=sources[i];img.alt=['左上照片','右上照片','左下照片','右下照片'][i];}});const host=document.querySelector('.about-greeting-wrap');if(!host||!h.canvas?.enabled)return;const container=host.closest('.about-container');container.classList.add('hello-custom');container.removeAttribute('aria-labelledby');container.setAttribute('aria-label','Hello · 关于我');host.replaceChildren();const viewport=document.createElement('div'),stage=document.createElement('div');viewport.className='hc-viewport';stage.className='hc-stage';viewport.append(stage);host.append(viewport);stage.dataset.deferPhotos='true';
+ const observer=new IntersectionObserver(entries=>{
+   if(!entries.some(entry=>entry.isIntersecting))return;
+   observer.disconnect();
+   delete stage.dataset.deferPhotos;
+   stage.querySelectorAll('img[data-src]').forEach(img=>{img.src=img.dataset.src;delete img.dataset.src;});
+ },{rootMargin:'450px 0px'});
+ observer.observe(container);
+ let mode;const refresh=()=>{const next=window.innerWidth<=740?'mobile':'desktop';if(next!==mode){mode=next;draw(stage,h,mode);}fit(stage,viewport,mode==='mobile'?390:900,true);};new ResizeObserver(refresh).observe(viewport);window.addEventListener('resize',refresh);document.fonts?.ready.then(refresh);refresh();}
  window.HelloCanvas={photoSources,handles,resizeBox,characters,saveCharacters,renderText,blocks,items,layout,draw,style,height,fit,publish};
 })();
