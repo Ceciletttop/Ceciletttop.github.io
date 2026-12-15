@@ -35,9 +35,8 @@ function layoutGallery(){
   cards.forEach((card,index)=>{
     const shortest=Math.min(...heights);
     // Start an incomplete final row at the left once the columns are nearly level.
-    const firstRowFull=index===columns && cards.length<2*columns;
     const nearlyLevel=Math.max(...heights)-shortest<=cardWidth*0.2;
-    if(tailColumn===null && cards.length-index<columns && (firstRowFull || nearlyLevel)){
+    if(tailColumn===null && cards.length-index<columns && nearlyLevel){
       tailColumn=0;
     }
     const column=tailColumn===null?heights.findIndex(height=>height<=shortest+2):tailColumn++;
