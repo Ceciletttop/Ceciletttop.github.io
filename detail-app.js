@@ -293,6 +293,63 @@
     video.addEventListener('error',hide);
     video.addEventListener('emptied',hide);
   }
+  // Keep Chrome's playback, audio and full-screen buttons, but give the
+  // timeline its own pointer capture, independent of gallery swipes.
+  function installTimeline(video){
+    const slide=video.parentElement;
+    const bar=document.createElement('input');
+    bar.type='range';
+    bar.className='video-timeline';
+    bar.setAttribute('aria-label','视频进度');
+    bar.min=0;bar.max=100;bar.step='any';bar.value=0;
+    slide.append(bar);
+    let pointer=null,resume=false;
+    function paint(percent){
+      bar.value=percent;
+      bar.style.setProperty('--played',bar.value+'%');
+    }
+    function sync(){
+      if(pointer!==null || !video.controls)return;
+      bar.disabled=!(Number.isFinite(video.duration)&&video.duration>0);
+      paint(bar.disabled?0:100*video.currentTime/video.duration);
+      const buffer=video.buffered;
+      const end=buffer.length?buffer.end(buffer.length-1):0;
+      bar.style.setProperty('--buffered',(bar.disabled?0:100*end/video.duration)+'%');
+      bar.classList.toggle('is-playing',!video.paused);
+    }
+    function seek(e){
+      if(!Number.isFinite(video.duration))return;
+      const rect=bar.getBoundingClientRect();
+      const ratio=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
+      paint(100*ratio);
+      const time=ratio*video.duration;
+      if(Math.abs(video.currentTime-time)>.001)video.currentTime=time;
+    }
+    function finish(e){
+      if(pointer===null || (e && e.pointerId!==pointer))return;
+      if(e?.type==='pointerup')seek(e);
+      pointer=null;
+      if(resume&&!video.ended&&video.currentTime<video.duration)video.play().catch(()=>{});
+      sync();
+    }
+    bar.onpointerdown=e=>{
+      e.stopPropagation();
+      if(e.button!==0 || pointer!==null || bar.disabled)return;
+      e.preventDefault();
+      pointer=e.pointerId;
+      bar.setPointerCapture(pointer);
+      resume=!video.paused&&!video.ended;
+      video.pause();
+      seek(e);
+    };
+    bar.onpointermove=e=>{if(pointer===e.pointerId)seek(e);};
+    bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=finish;
+    bar.onclick=e=>e.stopPropagation();
+    bar.onkeydown=e=>e.stopPropagation();
+    bar.oninput=()=>{if(pointer===null){video.currentTime=video.duration*bar.valueAsNumber/100;paint(bar.value);}};
+    for(const name of ['durationchange','timeupdate','seeked','play','pause','progress'])video.addEventListener(name,sync);
+    return {sync,finish};
+  }
   function createGallery(stage){
     const gap=()=>(phone()?18:28)*(expanded?1.2:1),slides=[],centers=[];let widths=[],period=0,offset=0,target=null,frame=0,lastFrame=0,held=null,ignoreUntil=0,disposed=false,paused=false,expanded=false,returnState=null,momentum=0;
     const playButton=root.querySelector('.gallery-play'),countElement=root.querySelector('.media-count'),controls=root.querySelector('.stage-controls');
@@ -477,12 +534,22 @@
       expanded=true;dialog.classList.remove('full-media');dialog.classList.add('gallery-modal');
       dialog.setAttribute('aria-label',`${activeProject.en} — enlarged gallery`);
       dialogContent.replaceChildren(stage,controls,playButton);
-      slides.forEach(s=>{if(s.item.type==='video')s.media.controls=true;s.shouldPlay=null;});
+      slides.forEach(s=>{
+        if(s.item.type==='video'){
+          s.media.controls=true;
+          if(window.chrome && CSS.supports('selector(video::-webkit-media-controls-timeline)')){
+            s.timeline??=installTimeline(s.media);
+            s.timeline.sync();
+          }
+        }
+        s.shouldPlay=null;
+      });
       dialog.showModal();layout();offset=centers[index];target=null;activeIndex=index;draw();updateCount();start();
     }
     function restore(){
       if(!expanded)return;
       held=null;momentum=0;stage.classList.remove('is-dragging');
+      slides.forEach(s=>s.timeline?.finish());
       rememberPlayback();
       const saved=returnState;expanded=false;returnState=null;
       saved.nodes.forEach(({node,slot})=>slot.replaceWith(node));

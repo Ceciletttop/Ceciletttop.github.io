@@ -61,3 +61,11 @@ button.card-video-mark{pointer-events:auto;cursor:pointer;border:0;padding:0}
 .project-intro.myown-intro{margin-bottom:34px}
 .myown-tabs{margin-top:22px;max-width:100%;flex-wrap:wrap}
 @media(max-width:600px){.myown-tabs button{padding:9px 17px}.project-intro.myown-intro{margin-bottom:26px}}
+
+.video-timeline{display:none}
+.gallery-modal .gallery-card:has(.video-timeline) video:not(:fullscreen)::-webkit-media-controls-timeline{opacity:0;pointer-events:none}
+.gallery-modal .video-timeline{display:block;position:absolute;z-index:3;bottom:6px;left:16px;width:calc(100% - 32px);height:30px;appearance:none;margin:0;padding:0;border:0;background:transparent;touch-action:none;cursor:pointer;pointer-events:auto}
+.video-timeline::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,#fff var(--played),#ffffff90 var(--played),#ffffff90 var(--buffered),#ffffff48 var(--buffered));box-shadow:0 0 2px #0006}
+.video-timeline::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;margin-top:-4px;background:#fff;opacity:0}
+.video-timeline:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{opacity:1}
+.gallery-card:not(:hover) .video-timeline.is-playing:not(:focus-visible):not(:active){opacity:0;transition:opacity .25s 2s}
