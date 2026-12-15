@@ -264,9 +264,24 @@
       media.draggable=false;
       if(m.type==='video'){media.muted=true;media.defaultMuted=true;media.loop=false;media.autoplay=i===0;media.playsInline=true;media.preload='none';media.poster=m.poster||coverPreview(activeProject);media.addEventListener('loadedmetadata',()=>{if(!disposed&&media.videoWidth&&media.videoHeight&&(m.width!==media.videoWidth||m.height!==media.videoHeight)){m.width=media.videoWidth;m.height=media.videoHeight;layout();}});}
       else{media.alt=m.label;media.decoding='async';}
+      if(m.type==='video')media.addEventListener('seeked',()=>{
+        // The native timeline can swallow Space after a mouse seek.
+        if(expanded && document.activeElement===media && !media.matches(':focus-visible')){
+          slide.focus({preventScroll:true});
+        }
+      });
       slide.append(media);
       if(m.type==='video'){const mark=document.createElement('span');mark.className='card-video-mark';mark.textContent='▶';mark.setAttribute('aria-hidden','true');slide.append(mark);}
-      const open=e=>{if(e?.type==='click'&&e.detail!==0&&(performance.now()<ignoreUntil||held?.moved)){e?.preventDefault();return;}if(e?.target?.closest('video[controls]'))return;activeIndex=i;updateCount();openFull();};
+      const open=e=>{
+        if(e?.type==='click'&&e.detail!==0&&(performance.now()<ignoreUntil||held?.moved)){e?.preventDefault();return;}
+        if(e?.target?.closest('video[controls]')){
+          if(e.pointerType==='touch'||inVideoControls(media,e))return;
+          e.preventDefault();
+          toggleVideo(media);
+          return;
+        }
+        activeIndex=i;updateCount();openFull();
+      };
       slide.onclick=open;slide.onkeydown=e=>{if(e.target!==slide)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
       slide.style.opacity='0';stage.append(slide);slides.push({el:slide,media,item:m,visible:null,shouldPlay:null});
     });
@@ -342,7 +357,7 @@
     }
     const down=e=>{
       if(e.button!==0||!e.isPrimary||held)return;
-      const controlledVideo=e.target.closest('video[controls]');if(controlledVideo&&e.clientY>controlledVideo.getBoundingClientRect().bottom-46)return;
+      const controlledVideo=e.target.closest('video[controls]');if(controlledVideo&&inVideoControls(controlledVideo,e))return;
       const bounds=stage.getBoundingClientRect();momentum=0;target=null;ignoreUntil=0;
       held={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,time:performance.now(),scale:bounds.width/stage.clientWidth,threshold:e.pointerType==='touch'?12:8,moved:false,dragging:false,velocity:0};
       // A stationary press remains a click; capture only after intentional movement.
@@ -411,6 +426,16 @@
   dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
   dialog.addEventListener('click',e=>{if(e.target===dialog||(dialog.classList.contains('gallery-modal')&&e.target===dialogContent))dialog.close();});
   dialog.addEventListener('close',()=>{gallery?.restore();pauseMedia(dialog);});
+  function inVideoControls(video,event){
+    return event.clientY>=video.getBoundingClientRect().bottom-64;
+  }
+  function toggleVideo(video){
+    if(video.ended || video.currentTime>=video.duration){
+      video.currentTime=0;
+      video.play().catch(()=>{});
+    }else if(video.paused)video.play().catch(()=>{});
+    else video.pause();
+  }
   // Capture Space before it activates the focused dialog button or slide.
   function videoSpace(e){
     if(!dialog.open || !dialog.classList.contains('gallery-modal'))return;
@@ -420,8 +445,7 @@
     e.preventDefault();
     e.stopPropagation();
     if(e.type!=='keydown' || e.repeat)return;
-    if(video.paused || video.ended)video.play().catch(()=>{});
-    else video.pause();
+    toggleVideo(video);
   }
   dialog.addEventListener('keydown',videoSpace,true);
   dialog.addEventListener('keyup',videoSpace,true);
