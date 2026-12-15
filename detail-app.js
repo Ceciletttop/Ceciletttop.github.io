@@ -283,10 +283,32 @@
         activeIndex=i;updateCount();openFull();
       };
       slide.onclick=open;slide.onkeydown=e=>{if(e.target!==slide)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
-      slide.style.opacity='0';stage.append(slide);slides.push({el:slide,media,item:m,visible:null,shouldPlay:null});
+      slide.style.opacity='0';stage.append(slide);const card={el:slide,media,item:m,visible:null,shouldPlay:null,userPaused:false};
+      slides.push(card);
+      if(m.type==='video'){
+        const sync=()=>{
+          if(disposed)return;
+          // Offscreen cards are paused by draw(), not by the viewer.
+          if(card.visible && !media.ended){
+            if(!media.paused){
+              card.userPaused=false;
+              if(i===activeIndex)paused=false;
+            }else if(card.shouldPlay)card.userPaused=true;
+          }
+          if(i===activeIndex)updatePlayButton();
+        };
+        for(const event of ['play','pause','ended'])media.addEventListener(event,sync);
+      }
     });
     const tabs=root.querySelectorAll('.myown-tabs button');
+    function updatePlayButton(){
+      const card=slides[activeIndex];
+      const stopped=card?.item.type==='video'?card.media.paused||card.media.ended:paused;
+      playButton.textContent=stopped?'▶':'Ⅱ';
+      playButton.setAttribute('aria-label',stopped?'Play gallery motion and videos':'Pause gallery motion and videos');
+    }
     function updateCount(){
+      updatePlayButton();
       tabs.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===currentMedia[activeIndex]?.type)));
       countElement.textContent=`${String(activeIndex+1).padStart(2,'0')} / ${String(currentMedia.length).padStart(2,'0')}`;}
     function layout(){
@@ -327,7 +349,7 @@
         }
         if(s.item.type==='video'){
           if(visible&&!s.media.dataset.mediaSource)window.attachPortfolioVideo(s.media,s.item.src,()=>s.shouldPlay);
-          const shouldPlay=visible&&!paused&&!s.media.ended&&(!dialog.open||expanded);
+          const shouldPlay=visible&&!paused&&!s.userPaused&&!s.media.ended&&(!dialog.open||expanded);
           if(shouldPlay!==s.shouldPlay){s.shouldPlay=shouldPlay;if(shouldPlay)s.media.play().catch(()=>{});else s.media.pause();}
         }
         if(distance<min){min=distance;nearest=i;}
@@ -387,10 +409,19 @@
       draw();start();
     };
     const cancelDrag=()=>{momentum=0;if(held)up({pointerId:held.id,type:'pointercancel'});};
+    // Snapshot before moving the stage, which can itself pause the video.
+    function rememberPlayback(){
+      for(const card of slides){
+        if(card.item.type==='video' && card.visible && !card.media.ended && card.media.readyState){
+          card.userPaused=card.media.paused;
+        }
+      }
+    }
     function expand(){
       if(expanded||disposed)return;
       held=null;momentum=0;stage.classList.remove('is-dragging');
       const index=activeIndex;
+      rememberPlayback();
       returnState={index,relative:(offset-centers[index])/stage.clientHeight,nodes:[stage,controls,playButton].map(node=>{const slot=document.createComment('gallery return position');node.replaceWith(slot);return {node,slot};})};
       expanded=true;dialog.classList.remove('full-media');dialog.classList.add('gallery-modal');
       dialog.setAttribute('aria-label',`${activeProject.en} — enlarged gallery`);
@@ -401,19 +432,28 @@
     function restore(){
       if(!expanded)return;
       held=null;momentum=0;stage.classList.remove('is-dragging');
+      rememberPlayback();
       const saved=returnState;expanded=false;returnState=null;
       saved.nodes.forEach(({node,slot})=>slot.replaceWith(node));
       slides.forEach(s=>{if(s.item.type==='video')s.media.controls=false;s.shouldPlay=null;});
       dialog.classList.remove('gallery-modal');dialog.setAttribute('aria-label','Project media');
-      activeIndex=saved.index;layout();offset=centers[saved.index]+saved.relative*stage.clientHeight;target=null;draw();updateCount();start();
+      const index=slides[activeIndex]?.item.type==='video'?activeIndex:saved.index;
+      activeIndex=index;layout();offset=centers[index]+(index===saved.index?saved.relative*stage.clientHeight:0);target=null;draw();updateCount();start();
     }
     const resume=()=>{if(!disposed){draw();start();}};
     const visibility=()=>{if(document.hidden){cancelDrag();cancelAnimationFrame(frame);frame=0;lastFrame=0;}else{slides.forEach(s=>{if(s.item.type==='video')s.shouldPlay=null;});resume();}};
     stage.addEventListener('pointerdown',down);window.addEventListener('pointermove',move,{passive:false});window.addEventListener('blur',cancelDrag);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);stage.addEventListener('lostpointercapture',up);stage.addEventListener('dragstart',e=>e.preventDefault());
     window.addEventListener('resize',layout);dialog.addEventListener('close',resume);document.addEventListener('visibilitychange',visibility);
-    playButton.onclick=()=>{paused=!paused;playButton.textContent=paused?'▶':'Ⅱ';playButton.setAttribute('aria-label',paused?'Play gallery motion and videos':'Pause gallery motion and videos');draw();start();};
-    playButton.setAttribute('aria-label',paused?'Play gallery motion and videos':'Pause gallery motion and videos');
-    if(paused)playButton.textContent='▶';
+    playButton.onclick=()=>{
+      const card=slides[activeIndex];
+      if(card?.item.type==='video'){
+        paused=!card.media.paused && !card.media.ended;
+        card.userPaused=paused;
+        if(card.media.ended)card.media.currentTime=0;
+        card.shouldPlay=null;
+      }else paused=!paused;
+      draw();updatePlayButton();start();
+    };
     layout();updateCount();start();
     return {go,expand,restore,destroy(){restore();disposed=true;held=null;cancelAnimationFrame(frame);window.removeEventListener('resize',layout);window.removeEventListener('pointermove',move);window.removeEventListener('blur',cancelDrag);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);dialog.removeEventListener('close',resume);document.removeEventListener('visibilitychange',visibility);slides.forEach(s=>{if(s.item.type==='video')s.media.pause();});}};
   }
