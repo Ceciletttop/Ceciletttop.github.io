@@ -30,12 +30,7 @@
   function announce(text){document.querySelector('#announcer').textContent=text;}
   function pauseMedia(scope=document){scope.querySelectorAll('video').forEach(v=>v.pause());}
   function mediaFor(p){
-    const media=[...p.videos.map(v=>({...v,type:'video',thumb:p.coverThumb})),...p.images.map(i=>({...i,type:'image'}))];
-    // Older projects used file type alone. Keep the existing opening item.
-    for(const item of media)item.galleryGroup ||= item.type;
-    if(!window.galleryTabsFor(p).enabled||!media.length)return media;
-    const first=media[0].galleryGroup;
-    return [...media.filter(m=>m.galleryGroup===first),...media.filter(m=>m.galleryGroup!==first)];
+    return window.orderedGalleryMedia(p).map(m=>m.type==='video'?{...m,thumb:p.coverThumb}:m);
   }
   function titleSVG(){return `<h1 class="scene-title"><span class="sr-only">Creative Portfolio</span><svg aria-hidden="true" viewBox="0 0 690 212"><defs>
     <g id="glass-title-shape"><text x="2" y="92" font-size="99" textLength="570" lengthAdjust="spacingAndGlyphs">CREATIVE</text><text x="2" y="194" font-size="99" textLength="670" lengthAdjust="spacingAndGlyphs">PORTFOLIO</text></g>

@@ -110,3 +110,8 @@
 
 .media-group{display:block;width:calc(100% - 16px);margin:0 8px 8px;padding:6px;border:1px solid #dfe3e9;border-radius:5px;background:#f8f9fc;color:#39465b;font-size:11px;cursor:pointer}
 .media-group[hidden],.sort-ghost .media-group{display:none}
+
+.upload-tile>.clip-preview{position:relative;aspect-ratio:16/9;padding:0;align-items:center;justify-content:center;background:linear-gradient(140deg,#39455b,#171d2a);color:#fff}
+.clip-preview button[data-preview]{width:32px;height:32px;border-radius:50%;color:white;background:#ffffff26;font-size:13px;padding-left:7px}
+.clip-preview>span{position:absolute;bottom:5px;right:6px;font-size:9px}
+.clip-preview video{position:absolute;inset:0;width:100%;height:100%;background:#10121a;cursor:auto}

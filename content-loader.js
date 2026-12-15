@@ -10,6 +10,18 @@
    video:tabs?.video?.trim() || (myOwn?'品牌动态':'视频')
   };
  };
+ // Keep legacy galleries in their original order until a mixed order is saved.
+ window.orderedGalleryMedia=project=>{
+  const media=[...(project?.videos||[]).map(v=>({...v,type:'video'})),
+               ...(project?.images||[]).map(im=>({...im,type:'image'}))];
+  for(const item of media)item.galleryGroup ||= item.type;
+  if(media.some(m=>Number.isInteger(m.galleryOrder))){
+   return media.sort((a,b)=>(a.galleryOrder??Infinity)-(b.galleryOrder??Infinity));
+  }
+  if(!media.length||!window.galleryTabsFor(project).enabled)return media;
+  const first=media[0].galleryGroup;
+  return [...media.filter(m=>m.galleryGroup===first),...media.filter(m=>m.galleryGroup!==first)];
+ };
  const c=window.SITE_CONTENT;if(!c)return;
 
 function applyPortfolioText(text={}){

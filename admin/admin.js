@@ -115,8 +115,9 @@ function uploadFields(){
 }
 function editProject(id){
  const p=data.projects.find(p=>p.id===id);
- let images=structuredClone(p?.images||[]), videos=structuredClone(p?.videos||[]), busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="image-title"></h3><p class="upload-hint">拖动图片调整顺序，第一张图片用作项目封面。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span><h3 class="media-title" id="video-title"></h3><div id="video-list"></div></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ const media=window.orderedGalleryMedia(p);
+ let busy=false, alive=true, compressionController=null;
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动图片或视频调整前台顺序，第一张图片用作封面。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
  const {showTabs,imageTab,videoTab}=form.elements;
  const areas=[...form.querySelectorAll('[data-upload]')];
@@ -127,11 +128,11 @@ function editProject(id){
  form.addEventListener('change',e=>{
   const el=e.target;
   if(!el.matches('.media-group'))return;
-  const list=el.dataset.media==='image'?images:videos;
-  list[el.dataset.index].galleryGroup=el.value;
+  media[el.dataset.index].galleryGroup=el.value;
   syncMedia();
  });
  function syncMedia(){
+  const images=media.filter(m=>m.type==='image'),videos=media.filter(m=>m.type==='video');
   const split=showTabs.checked;
   const names={image:imageTab.value.trim()||'类别一',video:videoTab.value.trim()||'类别二'};
   areas[0].parentElement.classList.toggle('split',split);
@@ -150,14 +151,12 @@ function editProject(id){
    area.querySelector('small').textContent='JPG、PNG、WebP ≤ 10MB。MP4、WebM、MOV ≤ 100MB，超限可压缩';
   }
   for(const el of form.querySelectorAll('.media-group')){
-   const type=el.dataset.media,item=(type==='image'?images:videos)[el.dataset.index];
+   const type=el.dataset.media,item=media[el.dataset.index];
    el.hidden=!split;
    for(const opt of el.options)opt.textContent=names[opt.value];
    el.value=item.galleryGroup||type;
   }
-  $('#image-title').textContent='项目图片 · '+images.length+' 张';
-  $('#video-title').textContent='项目视频 · '+videos.length+' 个';
-  $('#video-title').hidden=!videos.length;
+  $('#media-title').textContent=`项目素材 · ${images.length} 张图片 · ${videos.length} 个视频`;
  }
  function syncTabs(){
   syncMedia();
@@ -173,29 +172,57 @@ function editProject(id){
   for(const {target,isIntersecting} of entries){
    if(!isIntersecting||!target.isConnected)continue;
    nearby.unobserve(target);
-   const im=images[Number(target.closest('[data-sort-index]').dataset.sortIndex)];
+   const im=media[Number(target.closest('[data-sort-index]').dataset.sortIndex)];
    target.src=im.adminThumb||previewSrc(im.thumb||im.src);
   }
  },{root:form.querySelector('.project-fields'),rootMargin:'120px'});
  modal.addEventListener('close',()=>{nearby.disconnect();modal.querySelectorAll('video').forEach(video=>video.pause());},{once:true});
- function renderImages(){
+ function renderMedia(){
   nearby.disconnect();
-  grid.innerHTML=images.map((im,i)=>`<div data-sort-index="${i}" class="upload-tile ${i===0?'is-cover':''}"><div class="upload-tile-toolbar"><span class="cover-label">${i===0?'封面':''}</span><button type="button" data-remove-index="${i}" aria-label="删除图片 ${i+1}：${esc(im.original||im.label||'项目图片')}" class="danger" title="删除图片">×</button></div><img class="sort-handle" draggable="false" tabindex="0" title="长按拖动插入到目标图片前面；第一张为封面；Alt + 左右方向键调整位置" alt="${esc(im.original||im.label||'项目图片')}" loading="lazy"><span class="upload-filename" title="${esc(im.original||im.label)}">${esc(im.original||im.label||`图片 ${i+1}`)}</span>${groupSelect('image',i)}</div>`).join('');
+  grid.querySelectorAll('video').forEach(v=>v.pause());
+  const cover=media.findIndex(m=>m.type==='image');
+  grid.innerHTML=media.map((m,i)=>{
+   const video=m.type==='video',kind=video?'视频':'图片';
+   const name=esc(m.original||m.label||kind+' '+(i+1));
+   const preview=video
+    ?`<div class="clip-preview sort-handle" tabindex="0" aria-label="拖动视频 ${name}">
+       <button type="button" data-preview="${i}" aria-label="播放预览 ${name}">▶</button>
+       <span>${m.size?(m.size/1000000).toFixed(1)+' MB':'视频预览'}</span>
+      </div>`
+    :`<img class="sort-handle" draggable="false" tabindex="0" alt="${name}" loading="lazy">`;
+   return `<div data-sort-index="${i}" class="upload-tile ${i===cover?'is-cover':''}" title="拖动排序，或按 Alt + 左右方向键移动">
+    <div class="upload-tile-toolbar"><span class="cover-label">${i===cover?'封面':video?'视频':''}</span>
+     <button type="button" data-remove-index="${i}" aria-label="删除${kind} ${i+1}：${name}" class="danger" title="删除${kind}">×</button></div>
+    ${preview}<span class="upload-filename" title="${name}">${name}</span>${groupSelect(m.type,i)}</div>`;
+  }).join('');
   syncMedia();
-  grid.querySelectorAll('.sort-handle').forEach(el=>nearby.observe(el));
+  grid.querySelectorAll('img.sort-handle').forEach(el=>nearby.observe(el));
  }
- grid.onclick=e=>{const b=e.target.closest('[data-remove-index]');if(!b||busy)return;images.splice(Number(b.dataset.removeIndex),1);renderImages();$('#sort-status').textContent=images.length?'已删除图片，第一张为封面':'已删除全部图片，请添加图片';};
+ grid.onclick=e=>{
+  if(busy)return;
+  const play=e.target.closest('[data-preview]');
+  if(play){
+   const item=media[Number(play.dataset.preview)],video=document.createElement('video');
+   video.controls=true;video.playsInline=true;video.preload='none';
+   if(item.poster)video.poster=item.poster;
+   play.parentElement.replaceChildren(video);
+   window.attachPortfolioVideo(video,item.src,()=>video.isConnected&&modal.open);
+   if(!item.src.endsWith('.video.json'))video.play().catch(()=>{});
+   return;
+  }
+  const remove=e.target.closest('[data-remove-index]');
+  if(!remove)return;
+  media.splice(Number(remove.dataset.removeIndex),1);renderMedia();
+  $('#sort-status').textContent='已移除素材';
+ };
  // Pointer-based sorting keeps touch and mouse behavior consistent.
  let sorting=null,pressTimer,scrollFrame,suppressClick=false;
- function moveImage(from,to,before=true){
-  if(from<0||to<0||from>=images.length||to>=images.length)return from;
-  const destination=before&&from<to?to-1:to;
-  if(from===destination){$('#sort-status').textContent='顺序未改变';return from;}
-  const [image]=images.splice(from,1);
-  images.splice(destination,0,image);
-  renderImages();
-  $('#sort-status').textContent=`已将第 ${from+1} 张图片移到第 ${destination+1} 位，其余图片依次顺移`;
-  return destination;
+ function moveMedia(from,to){
+  if(from<0||to<0||from>=media.length||to>=media.length||from===to)return;
+  const [item]=media.splice(from,1);
+  media.splice(to,0,item);
+  renderMedia();
+  $('#sort-status').textContent=`已将第 ${from+1} 项移到第 ${to+1} 位`;
  }
  function updateTarget(){
   if(!sorting?.active)return;
@@ -215,14 +242,16 @@ function editProject(id){
    }
   }
   grid.querySelector('.sort-target')?.classList.remove('sort-target');
-  sorting.to=target?Number(target.tile.dataset.sortIndex):-1;
+  const after=target&&sorting.x>target.box.left+target.box.width/2;
+  const slot=target?Number(target.tile.dataset.sortIndex)+(after?1:0):-1;
+  sorting.to=slot>sorting.from?slot-1:slot;
   const valid=target&&sorting.to!==sorting.from;
   sorting.indicator.hidden=!valid;
   if(valid){
    target.tile.classList.add('sort-target');
    const top=Math.max(target.box.top,bounds.top),bottom=Math.min(target.box.bottom,bounds.bottom);
-   sorting.indicator.style.cssText='position:fixed;left:'+(target.box.left+2)+'px;top:'+top+'px;height:'+Math.max(28,bottom-top)+'px';
-   sorting.indicator.textContent='插入到此图前';
+   sorting.indicator.style.cssText='position:fixed;left:'+(after?target.box.right-4:target.box.left+2)+'px;top:'+top+'px;height:'+Math.max(28,bottom-top)+'px';
+   sorting.indicator.textContent='';
   }
   sorting.ghost.style.left=(sorting.x+18)+'px';sorting.ghost.style.top=(sorting.y+18)+'px';
  }
@@ -250,7 +279,7 @@ function editProject(id){
   sorting.ghost.removeAttribute('data-sort-index');sorting.ghost.style.width="88px";
   sorting.ghost.querySelectorAll('button').forEach(el=>el.remove());sorting.ghost.querySelectorAll('[tabindex]').forEach(el=>el.tabIndex=-1);
   sorting.indicator=document.createElement("div");sorting.indicator.className="sort-insert-marker";sorting.indicator.setAttribute("aria-hidden","true");sorting.indicator.hidden=true;modal.append(sorting.ghost,sorting.indicator);sorting.tile.classList.add('is-sorting');grid.classList.add('sorting');
-  $('#sort-status').textContent='已拾起图片，拖到目标图片上松开，插入到它的前面';
+  $('#sort-status').textContent='已拾起素材，拖至蓝线位置松开';
   updateTarget();scrollFrame=requestAnimationFrame(autoScroll);
  }
  function finishSort(commit){
@@ -259,21 +288,23 @@ function editProject(id){
   const {from,to,active,pointerId,ghost,indicator}=sorting;sorting=null;
   if(grid.hasPointerCapture(pointerId))grid.releasePointerCapture(pointerId);
   ghost?.remove();indicator?.remove();grid.classList.remove('sorting');grid.querySelectorAll('.is-sorting,.sort-target').forEach(el=>el.classList.remove('is-sorting','sort-target'));
-  if(commit&&active&&to>=0&&to!==from)moveImage(from,to);
+  if(commit&&active&&to>=0&&to!==from)moveMedia(from,to);
   else if(active)$('#sort-status').textContent='顺序未改变';
   setTimeout(()=>{suppressClick=false;},0);
  }
  grid.addEventListener('pointerdown',e=>{
   if(busy||sorting||e.button!==0||!e.isPrimary)return;
-  const tile=e.target.closest('[data-sort-index]');if(!tile||e.target.closest('button,input,select,a'))return;
+  const tile=e.target.closest('[data-sort-index]');if(!tile||e.target.closest('button:not([data-preview]),input,select,video,a'))return;
   if(e.pointerType==='mouse')e.preventDefault();
   sorting={pointerId:e.pointerId,from:Number(tile.dataset.sortIndex),to:-1,tile,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,active:false};
-  grid.setPointerCapture(e.pointerId);pressTimer=setTimeout(activateSort,e.pointerType==='mouse'?100:180);
+  const preview=e.target.closest('[data-preview]');
+  (preview||grid).setPointerCapture(e.pointerId);
+  if(!preview)pressTimer=setTimeout(activateSort,e.pointerType==='mouse'?100:180);
  });
  grid.addEventListener('pointermove',e=>{
   if(!sorting||e.pointerId!==sorting.pointerId)return;
   sorting.x=e.clientX;sorting.y=e.clientY;
-  if(!sorting.active&&Math.hypot(sorting.x-sorting.startX,sorting.y-sorting.startY)>2){
+  if(!sorting.active&&Math.hypot(sorting.x-sorting.startX,sorting.y-sorting.startY)>5){
    clearTimeout(pressTimer);activateSort();
   }
   if(sorting?.active){e.preventDefault();updateTarget();}
@@ -288,22 +319,9 @@ function editProject(id){
   if(e.key==='Escape'&&sorting){e.preventDefault();e.stopPropagation();finishSort(false);return;}
   const tile=e.target.closest('[data-sort-index]');if(e.target.closest('select')||busy||!tile||!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();const from=Number(tile.dataset.sortIndex),to=from+(e.key==='ArrowLeft'?-1:1);
-  if(to>=0&&to<images.length){moveImage(from,to,false);grid.querySelector(`[data-sort-index="${to}"] .sort-handle`).focus();}
+  if(to>=0&&to<media.length){moveMedia(from,to);grid.querySelector(`[data-sort-index="${to}"] .sort-handle`).focus();}
  });
  modal.addEventListener('close',()=>finishSort(false),{once:true});
- function renderVideos(){
-  $('#video-list').innerHTML=videos.length?`<p class="upload-hint">同一类别内先展示视频，再按图片顺序展示。</p><div class="video-grid">${videos.map((v,i)=>`<div class="video-tile"><video controls playsinline preload="none" data-video-src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''}></video><div class="video-info"><span>${esc(v.original||v.label||`视频 ${i+1}`)}${v.size?` · ${(v.size/1000000).toFixed(1)} MB`:''}</span><button type="button" data-remove-video="${i}" aria-label="删除视频 ${i+1}" class="danger">×</button></div>${groupSelect('video',i)}</div>`).join('')}</div>`:'';
-  syncMedia();
-  $('#video-list').querySelectorAll('video').forEach(video=>{
-   const src=video.dataset.videoSrc;
-   if(!src.endsWith('.video.json')){video.src=src;return;}
-   const load=document.createElement('button');
-   load.type='button';load.textContent='加载视频预览';
-   video.hidden=true;video.before(load);
-   load.onclick=()=>{load.remove();video.hidden=false;window.attachPortfolioVideo(video,src,()=>video.isConnected&&modal.open);};
-  });
- }
- $('#video-list').onclick=e=>{const button=e.target.closest('[data-remove-video]');if(!button||busy)return;videos.splice(Number(button.dataset.removeVideo),1);renderVideos();};
  function videoDimensions(file){return new Promise((resolve,reject)=>{
   const video=document.createElement('video'),url=URL.createObjectURL(file);
   const finish=(value,error)=>{clearTimeout(timer);video.onloadedmetadata=null;video.onerror=null;video.removeAttribute('src');video.load();URL.revokeObjectURL(url);error?reject(error):resolve(value);};
@@ -342,7 +360,7 @@ function editProject(id){
    const galleryGroup=kind==='mixed'?(isVideo?'video':'image'):kind;
    if(!file.size){errors.push(`${file.name}：文件为空`);continue;}
    if(!isVideo&&file.size>10*1024*1024){errors.push(`${file.name}：超过 10MB`);continue;}
-   const key=[file.name,file.size,file.lastModified].join(':');const listForType=isVideo?videos:images;
+   const key=[file.name,file.size,file.lastModified].join(':');const listForType=media.filter(m=>m.type===(isVideo?'video':'image'));
    if(listForType.some(im=>im.uploadKey===key&&(!showTabs.checked||(im.galleryGroup||(isVideo?'video':'image'))===galleryGroup)))continue;
    try{
     const originalSize=file.size,originalName=file.name;
@@ -352,8 +370,9 @@ function editProject(id){
     const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('读取失败'));r.readAsDataURL(isVideo?file.slice(0,file.size,type):file);});
     const dimensions=videoSize||await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({width:im.naturalWidth,height:im.naturalHeight,adminThumb:makePreview(im,src)});im.onerror=()=>reject(new Error('图片损坏'));im.src=src;});
     if(!alive)break;
-    if(isVideo){videos.push({src,type:'video',label:file.name,original:file.name,size:file.size,...(originalSize!==file.size?{compressed:true,originalSize,originalName}:{}),uploadKey:key,galleryGroup,...dimensions});renderVideos();}
-    else{images.push({src,thumb:src,type:'image',label:file.name,original:file.name,uploadKey:key,galleryGroup,...dimensions});renderImages();}
+    if(isVideo){media.push({src,type:'video',label:file.name,original:file.name,size:file.size,...(originalSize!==file.size?{compressed:true,originalSize,originalName}:{}),uploadKey:key,galleryGroup,...dimensions});}
+    else{media.push({src,thumb:src,type:'image',label:file.name,original:file.name,uploadKey:key,galleryGroup,...dimensions});}
+    renderMedia();
    }catch(failure){errors.push(`${file.name}：${failure.message||'无法读取文件'}`);}
   }
   if(!alive)return;
@@ -388,7 +407,9 @@ function editProject(id){
   e.preventDefault();if(busy)return;
   const fd=new FormData(form),en=fd.get('en').trim(),title=fd.get('title').trim();
   if(!en||!title){error.textContent='项目名称不能只包含空格。';return;}
-  if(!images.length){error.textContent='请至少选择一张项目图片作为封面（视频单独展示）。';return;}
+  const images=[],videos=[];
+  media.forEach((m,galleryOrder)=>(m.type==='video'?videos:images).push({...m,galleryOrder}));
+  if(!images.length){error.textContent='请至少选择一张项目图片作为封面。';return;}
   const cover=images[0];
   const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:fd.get('summary').trim(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
   updated.galleryTabs={enabled:showTabs.checked,image:imageTab.value.trim(),video:videoTab.value.trim()};
@@ -396,7 +417,7 @@ function editProject(id){
   if(p)data.projects[data.projects.indexOf(p)]=updated;else data.projects.push(updated);
   changed();modal.close();render();toast(p?'项目已更新':`已添加项目，共 ${images.length} 张图片`);
  };
- renderImages();renderVideos();
+ renderMedia();
 }
 function imagePicker(id){const p=data.projects.find(p=>p.id===id);openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${p.images.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=p.images[Number(b.dataset.pick)];p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
 document.addEventListener('click',e=>{if(initializing)return;const b=e.target.closest('button');if(!b)return;
