@@ -254,6 +254,45 @@
     full.onerror=()=>{s.full=false;};
     full.src=s.item.src;
   }
+  // The native timeline updates currentTime before a remote frame is decoded.
+  // Use a 3 fps contact sheet only while the actual seek is lagging.
+  function prepareScrubPreview(video){
+    const key=video.currentSrc.match(/\/play-v1\/([a-f0-9]+)(?:-small)?\.mp4$/)?.[1];
+    if(!key || video.dataset.scrubReady)return;
+    video.dataset.scrubReady='true';
+    const preview=document.createElement('div');
+    preview.className='scrub-preview';
+    preview.hidden=true;
+    preview.setAttribute('aria-hidden','true');
+    video.parentElement.append(preview);
+    const sheet=new Image();
+    sheet.src='assets/scrub/'+key+'.webp';
+    let timer=0;
+    function hide(){
+      clearTimeout(timer);
+      timer=0;
+      preview.hidden=true;
+    }
+    function paint(){
+      timer=0;
+      if(!video.controls || !video.seeking || !sheet.naturalWidth || !Number.isFinite(video.duration))return;
+      const frame=Math.max(0,Math.min(Math.floor(video.currentTime*3),Math.floor(video.duration*3)-1,287));
+      preview.style.backgroundPosition=(frame%16*100/15)+'% '+(Math.floor(frame/16)*100/17)+'%';
+      preview.hidden=false;
+    }
+    sheet.onload=()=>{
+      preview.style.backgroundImage='url('+sheet.src+')';
+      paint();
+    };
+    video.addEventListener('seeking',()=>{
+      if(!video.controls)return;
+      if(!preview.hidden)paint();
+      else if(!timer)timer=setTimeout(paint,60);
+    });
+    video.addEventListener('seeked',hide);
+    video.addEventListener('error',hide);
+    video.addEventListener('emptied',hide);
+  }
   function createGallery(stage){
     const gap=()=>(phone()?18:28)*(expanded?1.2:1),slides=[],centers=[];let widths=[],period=0,offset=0,target=null,frame=0,lastFrame=0,held=null,ignoreUntil=0,disposed=false,paused=false,expanded=false,returnState=null,momentum=0;
     const playButton=root.querySelector('.gallery-play'),countElement=root.querySelector('.media-count'),controls=root.querySelector('.stage-controls');
@@ -262,7 +301,7 @@
       const slide=document.createElement('div');slide.className='media-slide gallery-card';slide.dataset.media=i;slide.tabIndex=0;slide.setAttribute('role','button');slide.setAttribute('aria-label',`View ${m.label} full screen`);
       const media=document.createElement(m.type==='video'?'video':'img');
       media.draggable=false;
-      if(m.type==='video'){media.muted=true;media.defaultMuted=true;media.loop=false;media.autoplay=i===0;media.playsInline=true;media.preload='none';media.poster=m.poster||coverPreview(activeProject);media.addEventListener('loadedmetadata',()=>{if(!disposed&&media.videoWidth&&media.videoHeight&&(m.width!==media.videoWidth||m.height!==media.videoHeight)){m.width=media.videoWidth;m.height=media.videoHeight;layout();}});}
+      if(m.type==='video'){media.muted=true;media.defaultMuted=true;media.loop=false;media.autoplay=i===0;media.playsInline=true;media.preload='none';media.poster=m.poster||coverPreview(activeProject);media.addEventListener('loadedmetadata',()=>{if(expanded && !disposed)prepareScrubPreview(media);if(!disposed&&media.videoWidth&&media.videoHeight&&(m.width!==media.videoWidth||m.height!==media.videoHeight)){m.width=media.videoWidth;m.height=media.videoHeight;layout();}});}
       else{media.alt=m.label;media.decoding='async';}
       if(m.type==='video')media.addEventListener('seeked',()=>{
         // The native timeline can swallow Space after a mouse seek.
@@ -360,6 +399,7 @@
         }
         if(s.item.type==='video'){
           if(visible&&!s.media.dataset.mediaSource)window.attachPortfolioVideo(s.media,s.item.src,()=>s.shouldPlay);
+          if(expanded && visible && !s.media.dataset.scrubReady)prepareScrubPreview(s.media);
           const shouldPlay=visible&&!paused&&!s.userPaused&&!s.media.ended&&(!dialog.open||expanded);
           if(shouldPlay!==s.shouldPlay){s.shouldPlay=shouldPlay;if(shouldPlay)s.media.play().catch(()=>{});else s.media.pause();}
         }
