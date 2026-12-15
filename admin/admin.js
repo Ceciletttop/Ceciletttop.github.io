@@ -6,6 +6,27 @@ let data=structuredClone(initial),page='portfolio',filter='all',query='',dirty=f
 try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version===1&&Array.isArray(saved.projects)&&Array.isArray(saved.categories)&&Array.isArray(saved.selected)&&saved.hello)data=saved;}catch{}
 const img=p=>p.coverThumb||p.cover;
 const orbitImg=p=>p.orbitCover||img(p);
+// Small, admin-only derivatives of existing content-addressed covers.
+const previewKeys=new Set(["768184e97c60eba3", "e5861e07df363cc2", "2ab80dabb3d2b304", "b0a9ae8b048639b6", "95b6edb4a46c4b98", "bef151f32d782c4f", "9fd02292cf41e335", "636296709163beca", "b3d30152070c6efb", "ec2eca2719c6a31f", "7364cba97cce7f2c", "f31238bdca44ab35"]);
+function previewSrc(src){
+ const key=/^\/assets\/uploads\/([a-f0-9]{16})[a-f0-9]{48}\.(?:jpg|png|webp)$/.exec(src)?.[1];
+ return previewKeys.has(key)?'/admin/thumbs/'+key+'.webp':src;
+}
+function cardPreview(p,selection){
+ const src=selection?orbitImg(p):img(p);
+ return p.images.find(im=>(im.thumb||im.src)===src)?.adminThumb||previewSrc(src);
+}
+function makePreview(im,src){
+ if(Math.max(im.naturalWidth,im.naturalHeight)<=420)return src;
+ try{
+  const canvas=document.createElement('canvas'),scale=420/Math.max(im.naturalWidth,im.naturalHeight);
+  canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
+  canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
+  const small=canvas.toDataURL('image/webp',.78);
+  return small.startsWith('data:image/')&&small.length<src.length?small:src;
+ }catch{return src;}
+}
 function toast(text){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),2800);}
 function changed(){revision++;dirty=true;$('#save-state').textContent='● 有未保存的更改';$('#save-state').style.color='#aa8757';}
 let draftDB, revision=0, initializing=true;
@@ -43,20 +64,25 @@ function mountPortfolioPreview(){
  const frame=$('#portfolio-preview'), holder=$('.portfolio-frame'), canvas=$('.portfolio-canvas');
  const fit=()=>{const scale=Math.min((canvas.clientWidth-32)/1440,(canvas.clientHeight-32)/1000);const zoom=Math.max(.1,scale);holder.style.width=1440*zoom+'px';holder.style.height=1000*zoom+'px';frame.style.transform='scale('+zoom+')';};
  portfolioResizeObserver=new ResizeObserver(fit);portfolioResizeObserver.observe(canvas);fit();
- frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'portfolio-preview',text:portfolioText(),projects:selectedProjects().map(p=>({id:p.id,title:p.title,en:p.en,src:new URL(orbitImg(p),location.href).href}))},location.origin));
+ frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'portfolio-preview',text:portfolioText(),projects:selectedProjects().map(p=>({id:p.id,title:p.title,en:p.en,src:new URL(cardPreview(p,true),location.href).href}))},location.origin));
 }
 
 function orbitMarkup(){const list=selectedProjects();return `<div class="orbit-preview"><div class="orbit-title"><strong>Portfolio</strong><em>Creativity</em><small>CECILE · SELECTED VISIONS</small></div><div class="ring">${list.map((p,i)=>{let a=(-95+i*360/list.length)*Math.PI/180;return `<img alt="${esc(p.title)}" src="${esc(orbitImg(p))}" style="--x:${Math.cos(a)*185}px;--y:${Math.sin(a)*101}px;--r:${Math.cos(a)*12}deg">`;}).join('')}</div></div>`;}
-function card(p,selection){const checked=data.selected.includes(p.id);return `<article class="image-card ${selection&&checked?'selected':''}"><button class="cover-button" data-${selection?'select':'edit'}="${esc(p.id)}" ${selection?`aria-pressed="${checked}"`:''} aria-label="${selection?'选择图片组：':'编辑项目：'}${esc(p.en)}"><img src="${esc(selection?orbitImg(p):img(p))}" alt="${esc(p.title)}" loading="lazy">${selection?'<span class="check">✓</span>':''}</button><div class="card-info"><strong>${esc(p.en)}</strong><small>${esc(p.title)} · ${p.images.length} 张图片${p.videos?.length?` · ${p.videos.length} 个视频`:""}</small><div class="card-actions">${selection?`<button data-image="${esc(p.id)}">更换展示图</button><button data-move="${esc(p.id)}" aria-label="将 ${esc(p.en)} 前移" ${!checked||data.selected.indexOf(p.id)===0?'disabled':''}>← 前移</button>`:`<button data-edit="${esc(p.id)}">编辑项目</button><button class="danger" data-delete="${esc(p.id)}">删除</button>`}</div></div></article>`;}
+function card(p,selection){const checked=data.selected.includes(p.id);return `<article class="image-card ${selection&&checked?'selected':''}"><button class="cover-button" data-${selection?'select':'edit'}="${esc(p.id)}" ${selection?`aria-pressed="${checked}"`:''} aria-label="${selection?'选择图片组：':'编辑项目：'}${esc(p.en)}"><img src="${esc(cardPreview(p,selection))}" alt="${esc(p.title)}" loading="lazy">${selection?'<span class="check">✓</span>':''}</button><div class="card-info"><strong>${esc(p.en)}</strong><small>${esc(p.title)} · ${p.images.length} 张图片${p.videos?.length?` · ${p.videos.length} 个视频`:""}</small><div class="card-actions">${selection?`<button data-image="${esc(p.id)}">更换展示图</button><button data-move="${esc(p.id)}" aria-label="将 ${esc(p.en)} 前移" ${!checked||data.selected.indexOf(p.id)===0?'disabled':''}>← 前移</button>`:`<button data-edit="${esc(p.id)}">编辑项目</button><button class="danger" data-delete="${esc(p.id)}">删除</button>`}</div></div></article>`;}
 function statusBar(){return `<div class="selection-bar"><span>${page==='portfolio'?`✓ 已选择 ${data.selected.length} 个图片组 · 点击封面选择或取消`:`共 ${data.projects.length} 个项目 · ${data.categories.length} 个分类`}</span>${undo?'<button id="undo">↶ 撤销上次删除</button>':'<span>更改后记得保存 ↗</span>'}</div>`;}
 function renderCards(){const ordered=page==='portfolio'?[...selectedProjects(),...data.projects.filter(p=>!data.selected.includes(p.id))]:data.projects;const list=ordered.filter(p=>(page==='portfolio'||filter==='all'||p.categoryIds.includes(filter))&&`${p.en} ${p.title}`.toLowerCase().includes(query.toLowerCase()));$('#cards').innerHTML=list.length?list.map(p=>card(p,page==='portfolio')).join(''):'<div class="empty">暂无匹配的项目。尝试其他分类或添加新项目。</div>';}
-function render(){const portfolioScroll=$('.portfolio-tools')?.scrollTop||0;document.body.classList.toggle('portfolio-workspace',page==='portfolio');document.body.classList.toggle('hello-workspace',page==='hello');helloEditorCleanup();portfolioResizeObserver?.disconnect();const labels={portfolio:['01','Portfolio','首页作品精选','挑选出现在首页旋转画廊中的图片，让第一眼就留下印象。'],work:['02','Selected work','项目与分类','整理你的创作，管理项目与分类，让每件作品找到自己的位置。'],hello:['03','Hello','关于我','更新你的自我介绍，让大家认识作品背后的你。']}[page];$('#breadcrumb').textContent=labels[1];$('#section-number').textContent='CONTENT MANAGEMENT / '+labels[0];$('#page-title').innerHTML=`${labels[1]}<span>${labels[2]}</span>`;$('#page-description').textContent=labels[3];document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);b.setAttribute('aria-current',b.dataset.page===page?'page':'false');});
+function render(){const portfolioScroll=$('.portfolio-tools')?.scrollTop||0;document.body.classList.toggle('portfolio-workspace',page==='portfolio');document.body.classList.toggle('hello-workspace',page==='hello');if(typeof mountHelloCanvas==="function")helloEditorCleanup();portfolioResizeObserver?.disconnect();const labels={portfolio:['01','Portfolio','首页作品精选','挑选出现在首页旋转画廊中的图片，让第一眼就留下印象。'],work:['02','Selected work','项目与分类','整理你的创作，管理项目与分类，让每件作品找到自己的位置。'],hello:['03','Hello','关于我','更新你的自我介绍，让大家认识作品背后的你。']}[page];$('#breadcrumb').textContent=labels[1];$('#section-number').textContent='CONTENT MANAGEMENT / '+labels[0];$('#page-title').innerHTML=`${labels[1]}<span>${labels[2]}</span>`;$('#page-description').textContent=labels[3];document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);b.setAttribute('aria-current',b.dataset.page===page?'page':'false');});
 if(page==='portfolio'){$('#content').innerHTML=`<section class="panel portfolio-editor"><div class="panel-head"><h2>首页预览</h2><span class="chip">实时预览 · 原网页样式</span></div><div class="portfolio-workbench"><div class="portfolio-canvas"><div class="portfolio-frame"><iframe id="portfolio-preview" title="首页原网页预览" src="portfolio-preview.html?v=portfolio-text-1"></iframe></div></div><aside class="portfolio-tools" aria-label="首页工具栏"><section class="portfolio-text-tools"><h2>首页文字</h2><p class="muted">可在左侧双击文字直接编辑</p>${Object.entries({title:"主标题",subtitle:"副标题",year:"年份"}).map(([key,label])=>`<label>${label}<input data-portfolio-text="${key}" aria-label="首页${label}" maxlength="200" value="${esc(portfolioText()[key])}"></label>`).join("")}</section><div class="portfolio-tools-heading"><h2>图片组</h2><span>已选择 ${data.selected.length} / ${data.projects.length}</span></div><p class="muted">点击封面选择或取消；按选中顺序展示。</p><input class="search" id="search" aria-label="搜索图片组" placeholder="⌕  搜索图片组" value="${esc(query)}"><div class="cards" id="cards"></div></aside></div><div class="portfolio-hint">调整右侧图片组，左侧同步预览。保存草稿后，点击「发布到网站」更新公开网站。</div></section>`;renderCards();mountPortfolioPreview();document.querySelectorAll('[data-portfolio-text]').forEach(input=>input.addEventListener('input',()=>{data.portfolio={...portfolioText(),[input.dataset.portfolioText]:input.value};changed();sendPortfolioText();}));$('.portfolio-tools').scrollTop=portfolioScroll;}
 else if(page==='work'){$('#content').innerHTML=`<section class="panel"><div class="panel-head"><div><h2>分类按钮</h2><p>分类名称将用于作品页的筛选按钮，All work 为固定入口。</p></div><button id="add-category">＋ 新增分类</button></div><div class="category-bar"><button data-filter="all" class="${filter==='all'?'active':''}">All work</button>${data.categories.map(c=>`<div class="category-item"><button data-filter="${esc(c.id)}" class="${filter===c.id?'active':''}">${esc(c.name)} <span> ${data.projects.filter(p=>p.categoryIds.includes(c.id)).length}</span></button><button aria-label="删除分类 ${esc(c.name)}" data-delete-category="${esc(c.id)}">×</button></div>`).join('')}</div></section><div class="sub-head"><h2>项目列表 <span>${data.projects.length} PROJECTS</span></h2><div style="display:flex;gap:10px"><input class="search" id="search" aria-label="搜索项目" placeholder="⌕  搜索项目" value="${esc(query)}"><button class="primary" id="add-project">＋ 新增项目</button></div></div><div class="cards" id="cards"></div>${statusBar()}`;renderCards();}
 else renderHello();$('#search')?.addEventListener('input',e=>{query=e.target.value;renderCards();});}
 function helloBlocks(){return HelloCanvas.blocks(data.hello);}
 function helloPreview(){return ''; }
-function renderHello(){helloBlocks();$('#content').innerHTML='<div class="hello-inline-layout"><section class="panel hello-preview-panel"><div id="hello-preview" class="hello-preview"></div></section></div>';mountHelloCanvas();}
+function renderHello(){
+ if(typeof mountHelloCanvas!=='function'){
+  $('#content').textContent='正在加载 Hello 编辑器…';
+  return;
+ }
+ helloBlocks();$('#content').innerHTML='<div class="hello-inline-layout"><section class="panel hello-preview-panel"><div id="hello-preview" class="hello-preview"></div></section></div>';mountHelloCanvas();}
 function galleryTabFields(project){
  const tabs=window.galleryTabsFor(project);
  return `<fieldset class="gallery-settings">
@@ -84,9 +110,20 @@ function editProject(id){
  }
  for(const field of [showTabs,imageTab,videoTab])field.addEventListener('input',syncTabs);
  syncTabs();
+ const nearby=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting||!target.isConnected)continue;
+   nearby.unobserve(target);
+   const im=images[Number(target.closest('[data-sort-index]').dataset.sortIndex)];
+   target.src=im.adminThumb||previewSrc(im.thumb||im.src);
+  }
+ },{root:form.querySelector('.project-fields'),rootMargin:'120px'});
+ modal.addEventListener('close',()=>{nearby.disconnect();modal.querySelectorAll('video').forEach(video=>video.pause());},{once:true});
  function renderImages(){
+  nearby.disconnect();
   $('#upload-count').textContent=`已选 ${images.length} 张图片 · ${videos.length} 个视频`;
-  grid.innerHTML=images.map((im,i)=>`<div data-sort-index="${i}" class="upload-tile ${i===0?'is-cover':''}"><div class="upload-tile-toolbar"><span class="cover-label">${i===0?'封面':''}</span><button type="button" data-remove-index="${i}" aria-label="删除图片 ${i+1}：${esc(im.original||im.label||'项目图片')}" class="danger" title="删除图片">×</button></div><img class="sort-handle" draggable="false" tabindex="0" title="长按拖动插入到目标图片前面；第一张为封面；Alt + 左右方向键调整位置" src="${esc(im.src)}" alt="${esc(im.original||im.label||'项目图片')}" loading="lazy"><span class="upload-filename" title="${esc(im.original||im.label)}">${esc(im.original||im.label||`图片 ${i+1}`)}</span></div>`).join('');
+  grid.innerHTML=images.map((im,i)=>`<div data-sort-index="${i}" class="upload-tile ${i===0?'is-cover':''}"><div class="upload-tile-toolbar"><span class="cover-label">${i===0?'封面':''}</span><button type="button" data-remove-index="${i}" aria-label="删除图片 ${i+1}：${esc(im.original||im.label||'项目图片')}" class="danger" title="删除图片">×</button></div><img class="sort-handle" draggable="false" tabindex="0" title="长按拖动插入到目标图片前面；第一张为封面；Alt + 左右方向键调整位置" alt="${esc(im.original||im.label||'项目图片')}" loading="lazy"><span class="upload-filename" title="${esc(im.original||im.label)}">${esc(im.original||im.label||`图片 ${i+1}`)}</span></div>`).join('');
+  grid.querySelectorAll('.sort-handle').forEach(el=>nearby.observe(el));
  }
  grid.onclick=e=>{const b=e.target.closest('[data-remove-index]');if(!b||busy)return;images.splice(Number(b.dataset.removeIndex),1);renderImages();$('#sort-status').textContent=images.length?'已删除图片，第一张为封面':'已删除全部图片，请添加图片';};
  // Pointer-based sorting keeps touch and mouse behavior consistent.
@@ -197,8 +234,15 @@ function editProject(id){
  modal.addEventListener('close',()=>finishSort(false),{once:true});
  function renderVideos(){
   $('#upload-count').textContent=`已选 ${images.length} 张图片 · ${videos.length} 个视频`;
-  $('#video-list').innerHTML=videos.length?`<h3 class="video-heading">项目视频</h3><p>详情页先展示视频，再按上方顺序展示图片。请保留至少一张图片作为项目封面。</p><div class="video-grid">${videos.map((v,i)=>`<div class="video-tile"><video controls playsinline preload="metadata" data-video-src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''}></video><div class="video-info"><span>${esc(v.original||v.label||`视频 ${i+1}`)}${v.size?` · ${(v.size/1000000).toFixed(1)} MB`:''}</span><button type="button" data-remove-video="${i}" aria-label="删除视频 ${i+1}" class="danger">×</button></div></div>`).join('')}</div>`:'';
-  $('#video-list').querySelectorAll('video').forEach(video=>window.attachPortfolioVideo(video,video.dataset.videoSrc));
+  $('#video-list').innerHTML=videos.length?`<h3 class="video-heading">项目视频</h3><p>详情页先展示视频，再按上方顺序展示图片。请保留至少一张图片作为项目封面。</p><div class="video-grid">${videos.map((v,i)=>`<div class="video-tile"><video controls playsinline preload="none" data-video-src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''}></video><div class="video-info"><span>${esc(v.original||v.label||`视频 ${i+1}`)}${v.size?` · ${(v.size/1000000).toFixed(1)} MB`:''}</span><button type="button" data-remove-video="${i}" aria-label="删除视频 ${i+1}" class="danger">×</button></div></div>`).join('')}</div>`:'';
+  $('#video-list').querySelectorAll('video').forEach(video=>{
+   const src=video.dataset.videoSrc;
+   if(!src.endsWith('.video.json')){video.src=src;return;}
+   const load=document.createElement('button');
+   load.type='button';load.textContent='加载视频预览';
+   video.hidden=true;video.before(load);
+   load.onclick=()=>{load.remove();video.hidden=false;window.attachPortfolioVideo(video,src,()=>video.isConnected&&modal.open);};
+  });
  }
  $('#video-list').onclick=e=>{const button=e.target.closest('[data-remove-video]');if(!button||busy)return;videos.splice(Number(button.dataset.removeVideo),1);renderVideos();};
  function videoDimensions(file){return new Promise((resolve,reject)=>{
@@ -241,7 +285,7 @@ function editProject(id){
     if(!alive)break;
     const videoSize=isVideo?await videoDimensions(file):null;
     const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('读取失败'));r.readAsDataURL(isVideo?file.slice(0,file.size,type):file);});
-    const dimensions=videoSize||await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({width:im.naturalWidth,height:im.naturalHeight});im.onerror=()=>reject(new Error('图片损坏'));im.src=src;});
+    const dimensions=videoSize||await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({width:im.naturalWidth,height:im.naturalHeight,adminThumb:makePreview(im,src)});im.onerror=()=>reject(new Error('图片损坏'));im.src=src;});
     if(!alive)break;
     if(isVideo){videos.push({src,type:'video',label:file.name,original:file.name,size:file.size,...(originalSize!==file.size?{compressed:true,originalSize,originalName}:{}),uploadKey:key,...dimensions});renderVideos();}
     else{images.push({src,thumb:src,type:'image',label:file.name,original:file.name,uploadKey:key,...dimensions});renderImages();}
@@ -272,7 +316,7 @@ function editProject(id){
  };
  renderImages();renderVideos();
 }
-function imagePicker(id){const p=data.projects.find(p=>p.id===id);openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${p.images.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.thumb||im.src)}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=p.images[Number(b.dataset.pick)];p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
+function imagePicker(id){const p=data.projects.find(p=>p.id===id);openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${p.images.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=p.images[Number(b.dataset.pick)];p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
 document.addEventListener('click',e=>{if(initializing)return;const b=e.target.closest('button');if(!b)return;
 if(b.dataset.page){page=b.dataset.page;query='';filter='all';render();}
 if(b.dataset.select){const id=b.dataset.select;if(data.selected.includes(id))data.selected=data.selected.filter(x=>x!==id);else data.selected.push(id);changed();render();}

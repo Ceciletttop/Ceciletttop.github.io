@@ -34,3 +34,5 @@ function mountHelloCanvas(){helloMode='desktop';helloEditorCleanup();const panel
  const selectionChanged=()=>{const selection=window.getSelection();if(!selection.rangeCount)return;const range=selection.getRangeAt(0),el=selection.anchorNode?.parentElement?.closest('.hc-node');if(!el||!stage.contains(el)||!el.isContentEditable||!el.contains(selection.focusNode))return;const before=document.createRange();before.selectNodeContents(el);before.setEnd(range.startContainer,range.startOffset);const start=before.toString().length;textRange=range.collapsed?null:{start,end:start+range.toString().length};inspector();};document.addEventListener('selectionchange',selectionChanged);
  redraw();const observer=new ResizeObserver(fit);observer.observe(host);document.fonts?.ready.then(()=>{if(stage.isConnected)fit();});helloEditorCleanup=()=>{document.removeEventListener('selectionchange',selectionChanged);observer.disconnect();cancelAnimationFrame(raf);};
 }
+
+if(!initializing&&page==='hello')renderHello();
