@@ -44,3 +44,4 @@ body.project-view{overflow-x:hidden;overflow-y:auto}
 /* Enlarged gallery: 120% of the original ribbon size. */
 .gallery-modal .media-stage{top:8.2svh;height:81.6svh}
 .gallery-modal .stage-controls,.gallery-modal .gallery-play{bottom:1.5svh}
+.gallery-modal video[controls] + .card-video-mark{display:none}
