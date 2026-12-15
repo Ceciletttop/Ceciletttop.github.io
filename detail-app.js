@@ -271,9 +271,12 @@
         }
       });
       slide.append(media);
-      if(m.type==='video'){const mark=document.createElement('span');mark.className='card-video-mark';mark.textContent='▶';mark.setAttribute('aria-hidden','true');slide.append(mark);}
       const open=e=>{
         if(e?.type==='click'&&e.detail!==0&&(performance.now()<ignoreUntil||held?.moved)){e?.preventDefault();return;}
+        if(e.target.closest('.card-video-mark')){
+          toggleVideo(media);
+          return;
+        }
         if(e?.target?.closest('video[controls]')){
           if(e.pointerType==='touch'||inVideoControls(media,e))return;
           e.preventDefault();
@@ -286,8 +289,15 @@
       slide.style.opacity='0';stage.append(slide);const card={el:slide,media,item:m,visible:null,shouldPlay:null,userPaused:false};
       slides.push(card);
       if(m.type==='video'){
+        const mark=document.createElement('button');
+        mark.type='button';
+        mark.className='card-video-mark';
+        slide.append(mark);
         const sync=()=>{
           if(disposed)return;
+          const stopped=media.paused||media.ended;
+          mark.textContent=stopped?'▶':'Ⅱ';
+          mark.setAttribute('aria-label',stopped?'播放视频':'暂停视频');
           // Offscreen cards are paused by draw(), not by the viewer.
           if(card.visible && !media.ended){
             if(!media.paused){
@@ -297,6 +307,7 @@
           }
           if(i===activeIndex)updatePlayButton();
         };
+        sync();
         for(const event of ['play','pause','ended'])media.addEventListener(event,sync);
       }
     });
@@ -338,7 +349,7 @@
           s.el.style.filter=`blur(${Math.pow(Math.max(0,edge-.42),2)*4}px)`;
         }
         if(visible!==s.visible){
-          s.visible=visible;s.el.style.opacity=visible?1:0;s.el.tabIndex=visible?0:-1;s.el.setAttribute('aria-hidden',String(!visible));
+          s.visible=visible;s.el.style.opacity=visible?1:0;s.el.tabIndex=visible?0:-1;if(s.item.type==='video')s.media.nextElementSibling.tabIndex=s.el.tabIndex;s.el.setAttribute('aria-hidden',String(!visible));
         }
         // Fetch the next cards before they enter the viewport during a quick drag.
         const nearby=distance<half+widths[i]/2+160;
