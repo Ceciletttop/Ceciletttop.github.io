@@ -389,6 +389,20 @@
   dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
   dialog.addEventListener('click',e=>{if(e.target===dialog||(dialog.classList.contains('gallery-modal')&&e.target===dialogContent))dialog.close();});
   dialog.addEventListener('close',()=>{gallery?.restore();pauseMedia(dialog);});
+  // Capture Space before it activates the focused dialog button or slide.
+  function videoSpace(e){
+    if(!dialog.open || !dialog.classList.contains('gallery-modal'))return;
+    if(e.key!==' ' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing)return;
+    const video=dialogContent.querySelector('[data-media="'+activeIndex+'"] video');
+    if(!video)return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(e.type!=='keydown' || e.repeat)return;
+    if(video.paused || video.ended)video.play().catch(()=>{});
+    else video.pause();
+  }
+  dialog.addEventListener('keydown',videoSpace,true);
+  dialog.addEventListener('keyup',videoSpace,true);
   dialog.addEventListener('keydown',e=>{if(!dialog.classList.contains('gallery-modal'))return;if(e.target.closest('video[controls]'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();gallery?.go(activeIndex+(e.key==='ArrowRight'?1:-1));}});
   function renderAbout(){
     const experience=[
