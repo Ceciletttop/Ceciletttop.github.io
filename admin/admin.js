@@ -95,13 +95,57 @@ function galleryTabFields(project){
   <small>同时有图片和视频时显示。点击按钮跳到该类第一项，翻页时自动高亮对应类别。</small>
  </fieldset>`;
 }
+const imageTypes='image/jpeg,image/png,image/webp';
+const videoTypes='video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov';
+function uploadFields(){
+ function area(kind,id){
+  return `<section data-upload="${kind}">
+   <div class="upload-heading"><strong></strong><span aria-live="polite"></span></div>
+   <label class="upload-zone">
+    <span class="upload-icon" aria-hidden="true">↑</span>
+    <strong></strong><span class="upload-button"></span>
+    <input id="${id}" type="file" multiple>
+    <small></small>
+   </label>
+  </section>`;
+ }
+ return `<div class="upload-areas">${area('image','project-files')}${area('video','video-files')}</div>
+  <div id="compression-panel" aria-live="polite"></div><p id="form-error" role="alert"></p>`;
+}
 function editProject(id){
  const p=data.projects.find(p=>p.id===id);
  let images=structuredClone(p?.images||[]), videos=structuredClone(p?.videos||[]), busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息并添加图片，第一张图片自动作为封面。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}<div class="upload-heading"><span>项目图片与视频</span><span id="upload-count" aria-live="polite"></span></div><div class="upload-zone" id="upload-zone"><span class="upload-icon" aria-hidden="true">↑</span><strong>将图片或视频拖到这里，或点击选择</strong><span>支持一次多选，也可以分批添加</span><label class="upload-button">选择文件<input id="project-files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" aria-label="选择项目图片或视频（可多选）"></label><small>图片 JPG、PNG、WebP ≤ 10MB；视频 MP4、WebM、MOV ≤ 100MB（100,000,000 字节）。100MB 以内保留原文件；超限视频确认后压缩到约 95MB。</small></div><p class="upload-hint">按住图片拖动到目标位置，松开即可插入到目标图片前面，其余图片顺移，第一张自动作为封面；右上角可删除图片。保存草稿后，点击「发布到网站」更新公开网站。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span><div id="video-list"></div><div id="compression-panel" aria-live="polite"></div><p id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
- const form=$('#project-form'),zone=$('#upload-zone'),input=$('#project-files'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="image-title"></h3><p class="upload-hint">拖动图片调整顺序，第一张图片用作项目封面。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span><h3 class="media-title" id="video-title"></h3><div id="video-list"></div></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
  const {showTabs,imageTab,videoTab}=form.elements;
+ const areas=[...form.querySelectorAll('[data-upload]')];
+ function syncMedia(){
+  const split=showTabs.checked;
+  const imageName=split&&imageTab.value.trim()||'项目图片';
+  const videoName=split&&videoTab.value.trim()||'项目视频';
+  const imageCount=images.length+' 张图片',videoCount=videos.length+' 个视频';
+  areas[0].parentElement.classList.toggle('split',split);
+  areas[1].hidden=!split;
+  for(const area of areas){
+   const video=area.dataset.upload==='video',mixed=!split&&!video;
+   const label=mixed?'项目图片与视频':video?videoName:imageName;
+   const kind=mixed?'文件':video?'视频':'图片';
+   area.querySelector('.upload-heading strong').textContent=label;
+   area.querySelector('.upload-heading span').textContent=mixed?imageCount+' · '+videoCount:video?videoCount:imageCount;
+   area.querySelector('.upload-zone strong').textContent='拖入'+(mixed?'图片或视频':kind)+'，支持多选';
+   area.querySelector('.upload-button').textContent='选择'+kind;
+   const input=area.querySelector('input');
+   input.accept=mixed?imageTypes+','+videoTypes:video?videoTypes:imageTypes;
+   input.setAttribute('aria-label',label+' · 选择'+kind);
+   const imageInfo='JPG、PNG、WebP ≤ 10MB',videoInfo='MP4、WebM、MOV ≤ 100MB，超限可压缩';
+   area.querySelector('small').textContent=mixed?imageInfo+'。'+videoInfo:video?videoInfo:imageInfo;
+  }
+  $('#image-title').textContent=imageName+' · '+imageCount;
+  $('#video-title').textContent=videoName+' · '+videoCount;
+  $('#video-title').hidden=!videos.length;
+ }
  function syncTabs(){
+  syncMedia();
   $('#gallery-labels').hidden=!showTabs.checked;
   imageTab.required=videoTab.required=showTabs.checked;
   imageTab.setCustomValidity(showTabs.checked&&!imageTab.value.trim()?'请填写图片按钮名称':'');
@@ -121,7 +165,7 @@ function editProject(id){
  modal.addEventListener('close',()=>{nearby.disconnect();modal.querySelectorAll('video').forEach(video=>video.pause());},{once:true});
  function renderImages(){
   nearby.disconnect();
-  $('#upload-count').textContent=`已选 ${images.length} 张图片 · ${videos.length} 个视频`;
+  syncMedia();
   grid.innerHTML=images.map((im,i)=>`<div data-sort-index="${i}" class="upload-tile ${i===0?'is-cover':''}"><div class="upload-tile-toolbar"><span class="cover-label">${i===0?'封面':''}</span><button type="button" data-remove-index="${i}" aria-label="删除图片 ${i+1}：${esc(im.original||im.label||'项目图片')}" class="danger" title="删除图片">×</button></div><img class="sort-handle" draggable="false" tabindex="0" title="长按拖动插入到目标图片前面；第一张为封面；Alt + 左右方向键调整位置" alt="${esc(im.original||im.label||'项目图片')}" loading="lazy"><span class="upload-filename" title="${esc(im.original||im.label)}">${esc(im.original||im.label||`图片 ${i+1}`)}</span></div>`).join('');
   grid.querySelectorAll('.sort-handle').forEach(el=>nearby.observe(el));
  }
@@ -233,8 +277,8 @@ function editProject(id){
  });
  modal.addEventListener('close',()=>finishSort(false),{once:true});
  function renderVideos(){
-  $('#upload-count').textContent=`已选 ${images.length} 张图片 · ${videos.length} 个视频`;
-  $('#video-list').innerHTML=videos.length?`<h3 class="video-heading">项目视频</h3><p>详情页先展示视频，再按上方顺序展示图片。请保留至少一张图片作为项目封面。</p><div class="video-grid">${videos.map((v,i)=>`<div class="video-tile"><video controls playsinline preload="none" data-video-src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''}></video><div class="video-info"><span>${esc(v.original||v.label||`视频 ${i+1}`)}${v.size?` · ${(v.size/1000000).toFixed(1)} MB`:''}</span><button type="button" data-remove-video="${i}" aria-label="删除视频 ${i+1}" class="danger">×</button></div></div>`).join('')}</div>`:'';
+  syncMedia();
+  $('#video-list').innerHTML=videos.length?`<p class="upload-hint">详情页先展示视频，再按图片顺序展示。</p><div class="video-grid">${videos.map((v,i)=>`<div class="video-tile"><video controls playsinline preload="none" data-video-src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''}></video><div class="video-info"><span>${esc(v.original||v.label||`视频 ${i+1}`)}${v.size?` · ${(v.size/1000000).toFixed(1)} MB`:''}</span><button type="button" data-remove-video="${i}" aria-label="删除视频 ${i+1}" class="danger">×</button></div></div>`).join('')}</div>`:'';
   $('#video-list').querySelectorAll('video').forEach(video=>{
    const src=video.dataset.videoSrc;
    if(!src.endsWith('.video.json')){video.src=src;return;}
@@ -267,15 +311,23 @@ function editProject(id){
   try{return await window.compressPortfolioVideo(file,{signal:compressionController.signal,preview:panel.querySelector('.compression-media'),onProgress:percent=>{panel.querySelector('.compression-status').textContent=`正在压缩 ${percent}% · 请保持此页面在前台`;}});}
   finally{compressionController=null;panel.replaceChildren();}
  }
- async function addFiles(files){
+ async function addFiles(files,area){
+  const zone=area.querySelector('.upload-zone'),input=area.querySelector('input');
+  const kind=showTabs.checked?area.dataset.upload:'mixed';
   if(busy||!alive||sorting)return;
   const list=Array.from(files);if(!list.length)return;
-  busy=true;input.disabled=true;submit.disabled=true;zone.setAttribute('aria-busy','true');error.textContent='正在读取文件…';const errors=[];
+  busy=true;showTabs.disabled=submit.disabled=true;
+  areas.forEach(item=>item.querySelector('input').disabled=true);
+  zone.setAttribute('aria-busy','true');error.textContent='正在读取文件…';const errors=[];
   for(let file of list){
    if(!alive)break;
    const videoType=/\.mp4$/i.test(file.name)?'video/mp4':/\.webm$/i.test(file.name)?'video/webm':/\.mov$/i.test(file.name)?'video/quicktime':null;
    const isVideo=Boolean(videoType);let type=isVideo?videoType:file.type;
-   if(!isVideo&&!['image/jpeg','image/png','image/webp'].includes(type)){errors.push(`${file.name}：仅支持 JPG、PNG、WebP、MP4、WebM 或 MOV`);continue;}
+   if(!isVideo&&!imageTypes.split(',').includes(type)){errors.push(`${file.name}：仅支持 JPG、PNG、WebP、MP4、WebM 或 MOV`);continue;}
+   if(kind!=='mixed'&&isVideo!==(kind==='video')){
+    const destination=areas[isVideo?1:0].querySelector('.upload-heading strong').textContent;
+    errors.push(`${file.name} 请上传到「${destination}」`);continue;
+   }
    if(!file.size){errors.push(`${file.name}：文件为空`);continue;}
    if(!isVideo&&file.size>10*1024*1024){errors.push(`${file.name}：超过 10MB`);continue;}
    const key=[file.name,file.size,file.lastModified].join(':');if([...images,...videos].some(im=>im.uploadKey===key))continue;
@@ -292,16 +344,33 @@ function editProject(id){
    }catch(failure){errors.push(`${file.name}：${failure.message||'无法读取文件'}`);}
   }
   if(!alive)return;
-  busy=false;input.disabled=false;submit.disabled=false;zone.removeAttribute('aria-busy');input.value='';error.textContent=errors.join('；');renderImages();
+  busy=false;showTabs.disabled=submit.disabled=false;
+  areas.forEach(item=>item.querySelector('input').disabled=false);
+  zone.removeAttribute('aria-busy');input.value='';error.textContent=errors.join('；');
  }
- input.onchange=()=>addFiles(input.files);
- let dragDepth=0;
- const dragEnter=e=>{e.preventDefault();dragDepth++;zone.classList.add('is-dragging');};
- const dragOver=e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect=busy?'none':'copy';};
- const dragLeave=e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;zone.classList.remove('is-dragging');}};
- const drop=e=>{e.preventDefault();dragDepth=0;zone.classList.remove('is-dragging');if(busy){error.textContent='正在读取上一批文件，请稍候再拖入。';return;}addFiles(e.dataTransfer?.files||[]);};
- modal.addEventListener('dragenter',dragEnter);modal.addEventListener('dragover',dragOver);modal.addEventListener('dragleave',dragLeave);modal.addEventListener('drop',drop);
- modal.addEventListener('close',()=>{alive=false;compressionController?.abort();modal.removeEventListener('dragenter',dragEnter);modal.removeEventListener('dragover',dragOver);modal.removeEventListener('dragleave',dragLeave);modal.removeEventListener('drop',drop);},{once:true});
+ for(const area of areas){
+  const input=area.querySelector('input');
+  input.onchange=()=>addFiles(input.files,area);
+ }
+ function highlight(area){
+  for(const item of areas)item.querySelector('.upload-zone').classList.toggle('is-dragging',item===area&&!busy);
+ }
+ function targetArea(e){
+  return showTabs.checked?e.target.closest('[data-upload]'):areas[0];
+ }
+ const dragEvents=new AbortController();
+ modal.addEventListener('dragover',e=>{
+  e.preventDefault();const area=targetArea(e);highlight(area);
+  if(e.dataTransfer)e.dataTransfer.dropEffect=busy||!area?'none':'copy';
+ },{signal:dragEvents.signal});
+ modal.addEventListener('dragleave',e=>{if(!modal.contains(e.relatedTarget))highlight(null);},{signal:dragEvents.signal});
+ modal.addEventListener('drop',e=>{
+  e.preventDefault();highlight(null);
+  const area=targetArea(e);
+  if(!area||busy){error.textContent=busy?'请等上一批文件读取完成。':'请将文件拖到对应类别的上传框内。';return;}
+  addFiles(e.dataTransfer?.files||[],area);
+ },{signal:dragEvents.signal});
+ modal.addEventListener('close',()=>{alive=false;dragEvents.abort();compressionController?.abort();},{once:true});
  form.onsubmit=e=>{
   e.preventDefault();if(busy)return;
   const fd=new FormData(form),en=fd.get('en').trim(),title=fd.get('title').trim();
