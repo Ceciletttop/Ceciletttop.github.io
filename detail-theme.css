@@ -56,5 +56,5 @@ body.project-view{overflow-x:hidden;overflow-y:auto}
 .myown-tabs button:hover{color:var(--detail-ink);border-color:var(--detail-ink)}
 .myown-tabs button[aria-pressed=true]{background:var(--detail-ink);color:var(--detail-bg)}
 .project-intro.myown-intro{margin-bottom:34px}
-.myown-tabs{margin-top:22px}
+.myown-tabs{margin-top:22px;max-width:100%;flex-wrap:wrap}
 @media(max-width:600px){.myown-tabs button{padding:9px 17px}.project-intro.myown-intro{margin-bottom:26px}}

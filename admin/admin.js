@@ -57,11 +57,33 @@ else renderHello();$('#search')?.addEventListener('input',e=>{query=e.target.val
 function helloBlocks(){return HelloCanvas.blocks(data.hello);}
 function helloPreview(){return ''; }
 function renderHello(){helloBlocks();$('#content').innerHTML='<div class="hello-inline-layout"><section class="panel hello-preview-panel"><div id="hello-preview" class="hello-preview"></div></section></div>';mountHelloCanvas();}
+function galleryTabFields(project){
+ const tabs=window.galleryTabsFor(project);
+ return `<fieldset class="gallery-settings">
+  <legend>详情页类别</legend>
+  <label><input type="checkbox" name="showTabs" ${tabs.enabled?'checked':''}> 显示图片和视频切换按钮</label>
+  <div id="gallery-labels" ${tabs.enabled?'':'hidden'}>
+   <label class="field">图片按钮名称<input name="imageTab" maxlength="12" value="${esc(tabs.image)}"></label>
+   <label class="field">视频按钮名称<input name="videoTab" maxlength="12" value="${esc(tabs.video)}"></label>
+  </div>
+  <small>同时有图片和视频时显示。点击按钮跳到该类第一项，翻页时自动高亮对应类别。</small>
+ </fieldset>`;
+}
 function editProject(id){
  const p=data.projects.find(p=>p.id===id);
  let images=structuredClone(p?.images||[]), videos=structuredClone(p?.videos||[]), busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息并添加图片，第一张图片自动作为封面。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset><div class="upload-heading"><span>项目图片与视频</span><span id="upload-count" aria-live="polite"></span></div><div class="upload-zone" id="upload-zone"><span class="upload-icon" aria-hidden="true">↑</span><strong>将图片或视频拖到这里，或点击选择</strong><span>支持一次多选，也可以分批添加</span><label class="upload-button">选择文件<input id="project-files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" aria-label="选择项目图片或视频（可多选）"></label><small>图片 JPG、PNG、WebP ≤ 10MB；视频 MP4、WebM、MOV ≤ 100MB（100,000,000 字节）。100MB 以内保留原文件；超限视频确认后压缩到约 95MB。</small></div><p class="upload-hint">按住图片拖动到目标位置，松开即可插入到目标图片前面，其余图片顺移，第一张自动作为封面；右上角可删除图片。保存草稿后，点击「发布到网站」更新公开网站。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span><div id="video-list"></div><div id="compression-panel" aria-live="polite"></div><p id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息并添加图片，第一张图片自动作为封面。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}<div class="upload-heading"><span>项目图片与视频</span><span id="upload-count" aria-live="polite"></span></div><div class="upload-zone" id="upload-zone"><span class="upload-icon" aria-hidden="true">↑</span><strong>将图片或视频拖到这里，或点击选择</strong><span>支持一次多选，也可以分批添加</span><label class="upload-button">选择文件<input id="project-files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" aria-label="选择项目图片或视频（可多选）"></label><small>图片 JPG、PNG、WebP ≤ 10MB；视频 MP4、WebM、MOV ≤ 100MB（100,000,000 字节）。100MB 以内保留原文件；超限视频确认后压缩到约 95MB。</small></div><p class="upload-hint">按住图片拖动到目标位置，松开即可插入到目标图片前面，其余图片顺移，第一张自动作为封面；右上角可删除图片。保存草稿后，点击「发布到网站」更新公开网站。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span><div id="video-list"></div><div id="compression-panel" aria-live="polite"></div><p id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),zone=$('#upload-zone'),input=$('#project-files'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
+ const {showTabs,imageTab,videoTab}=form.elements;
+ function syncTabs(){
+  $('#gallery-labels').hidden=!showTabs.checked;
+  imageTab.required=videoTab.required=showTabs.checked;
+  imageTab.setCustomValidity(showTabs.checked&&!imageTab.value.trim()?'请填写图片按钮名称':'');
+  videoTab.setCustomValidity(!showTabs.checked?'':!videoTab.value.trim()?'请填写视频按钮名称':
+   imageTab.value.trim()===videoTab.value.trim()?'两个按钮请使用不同名称':'');
+ }
+ for(const field of [showTabs,imageTab,videoTab])field.addEventListener('input',syncTabs);
+ syncTabs();
  function renderImages(){
   $('#upload-count').textContent=`已选 ${images.length} 张图片 · ${videos.length} 个视频`;
   grid.innerHTML=images.map((im,i)=>`<div data-sort-index="${i}" class="upload-tile ${i===0?'is-cover':''}"><div class="upload-tile-toolbar"><span class="cover-label">${i===0?'封面':''}</span><button type="button" data-remove-index="${i}" aria-label="删除图片 ${i+1}：${esc(im.original||im.label||'项目图片')}" class="danger" title="删除图片">×</button></div><img class="sort-handle" draggable="false" tabindex="0" title="长按拖动插入到目标图片前面；第一张为封面；Alt + 左右方向键调整位置" src="${esc(im.src)}" alt="${esc(im.original||im.label||'项目图片')}" loading="lazy"><span class="upload-filename" title="${esc(im.original||im.label)}">${esc(im.original||im.label||`图片 ${i+1}`)}</span></div>`).join('');
@@ -243,6 +265,7 @@ function editProject(id){
   if(!images.length){error.textContent='请至少选择一张项目图片作为封面（视频单独展示）。';return;}
   const cover=images[0];
   const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:fd.get('summary').trim(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
+  updated.galleryTabs={enabled:showTabs.checked,image:imageTab.value.trim(),video:videoTab.value.trim()};
   if(updated.orbitCover&&!images.some(im=>(im.thumb||im.src)===updated.orbitCover))delete updated.orbitCover;
   if(p)data.projects[data.projects.indexOf(p)]=updated;else data.projects.push(updated);
   changed();modal.close();render();toast(p?'项目已更新':`已添加项目，共 ${images.length} 张图片`);

@@ -1,5 +1,15 @@
 (()=>{
  'use strict';
+ // Existing MyOwn content and local drafts predate configurable gallery buttons.
+ window.galleryTabsFor=project=>{
+  const myOwn=project?.id==='project-e9949695-968b-42aa-93f6-7528f93147ad';
+  const tabs=project?.galleryTabs;
+  return {
+   enabled:tabs?.enabled ?? myOwn,
+   image:tabs?.image?.trim() || (myOwn?'品牌设计':'图片'),
+   video:tabs?.video?.trim() || (myOwn?'品牌动态':'视频')
+  };
+ };
  const c=window.SITE_CONTENT;if(!c)return;
 
 function applyPortfolioText(text={}){
