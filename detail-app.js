@@ -29,7 +29,14 @@
   };
   function announce(text){document.querySelector('#announcer').textContent=text;}
   function pauseMedia(scope=document){scope.querySelectorAll('video').forEach(v=>v.pause());}
-  function mediaFor(p){return [...p.videos.map(v=>({...v,type:'video',thumb:p.coverThumb})),...p.images.map(i=>({...i,type:'image'}))];}
+  function mediaFor(p){
+    const media=[...p.videos.map(v=>({...v,type:'video',thumb:p.coverThumb})),...p.images.map(i=>({...i,type:'image'}))];
+    // Older projects used file type alone. Keep the existing opening item.
+    for(const item of media)item.galleryGroup ||= item.type;
+    if(!window.galleryTabsFor(p).enabled||!media.length)return media;
+    const first=media[0].galleryGroup;
+    return [...media.filter(m=>m.galleryGroup===first),...media.filter(m=>m.galleryGroup!==first)];
+  }
   function titleSVG(){return `<h1 class="scene-title"><span class="sr-only">Creative Portfolio</span><svg aria-hidden="true" viewBox="0 0 690 212"><defs>
     <g id="glass-title-shape"><text x="2" y="92" font-size="99" textLength="570" lengthAdjust="spacingAndGlyphs">CREATIVE</text><text x="2" y="194" font-size="99" textLength="670" lengthAdjust="spacingAndGlyphs">PORTFOLIO</text></g>
     <linearGradient id="glass-face" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#ffffff" stop-opacity=".32"/><stop offset=".25" stop-color="#e8ddff" stop-opacity=".13"/><stop offset=".54" stop-color="#c8c2f4" stop-opacity=".10"/><stop offset=".76" stop-color="#ffffff" stop-opacity=".28"/><stop offset="1" stop-color="#cceddf" stop-opacity=".16"/></linearGradient>
@@ -201,7 +208,7 @@
     root.querySelector('.media-prev').onclick=()=>selectMedia(activeIndex-1);
     root.querySelector('.media-next').onclick=()=>selectMedia(activeIndex+1);
     const labels=window.galleryTabsFor(p);
-    if(labels.enabled && p.images.length && p.videos.length){
+    if(labels.enabled && ['image','video'].every(group=>currentMedia.some(m=>m.galleryGroup===group))){
       const intro=root.querySelector('.project-intro');
       intro.classList.add('myown-intro');
       intro.querySelector('.project-meta').remove();
@@ -214,7 +221,7 @@
         button.type='button';
         button.dataset.kind=type;
         button.textContent=labels[type];
-        button.onclick=()=>selectMedia(currentMedia.findIndex(item=>item.type===type));
+        button.onclick=()=>selectMedia(currentMedia.findIndex(item=>item.galleryGroup===type));
         tabs.append(button);
       }
       intro.append(tabs);
@@ -416,7 +423,7 @@
     }
     function updateCount(){
       updatePlayButton();
-      tabs.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===currentMedia[activeIndex]?.type)));
+      tabs.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===currentMedia[activeIndex]?.galleryGroup)));
       countElement.textContent=`${String(activeIndex+1).padStart(2,'0')} / ${String(currentMedia.length).padStart(2,'0')}`;}
     function layout(){
       if(held?.dragging)offset=held.desired;

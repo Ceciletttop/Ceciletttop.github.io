@@ -107,3 +107,6 @@
 .media-title{font-size:13px;margin:20px 0 6px}
 #form-error:empty{display:none}
 @media(max-width:480px){.upload-areas.split{grid-template-columns:1fr}.upload-areas.split .upload-zone{min-height:0;gap:6px}.upload-areas.split .upload-icon{display:none}}
+
+.media-group{display:block;width:calc(100% - 16px);margin:0 8px 8px;padding:6px;border:1px solid #dfe3e9;border-radius:5px;background:#f8f9fc;color:#39465b;font-size:11px;cursor:pointer}
+.media-group[hidden],.sort-ghost .media-group{display:none}
