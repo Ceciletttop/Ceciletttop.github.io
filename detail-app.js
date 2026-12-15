@@ -200,6 +200,24 @@
     root.innerHTML=`<article class="project-scene route-enter" aria-label="${esc(p.title)}"><header class="project-intro"><h1 class="project-title">${esc(p.en)}</h1><div class="project-copy"><p>${esc(p.summary)}</p><div class="project-meta"><span>${esc(p.category)}</span>${p.videos.length?'<span>VIDEO</span>':''}<span>${p.images.length} IMAGES</span></div></div></header><div class="media-stage" aria-label="Project images and videos" tabindex="0"></div><div class="project-controls"><div class="stage-controls"><button class="round-control media-prev" aria-label="Previous media">←</button><span class="media-count" aria-live="polite"></span><button class="round-control media-next" aria-label="Next media">→</button></div><button class="gallery-play" aria-label="Pause project videos">Ⅱ</button></div></article>`;
     root.querySelector('.media-prev').onclick=()=>selectMedia(activeIndex-1);
     root.querySelector('.media-next').onclick=()=>selectMedia(activeIndex+1);
+    if(p.id==='project-e9949695-968b-42aa-93f6-7528f93147ad' && p.images.length && p.videos.length){
+      const intro=root.querySelector('.project-intro');
+      intro.classList.add('myown-intro');
+      intro.querySelector('.project-meta').remove();
+      const tabs=document.createElement('div');
+      tabs.className='myown-tabs';
+      tabs.setAttribute('role','group');
+      tabs.setAttribute('aria-label','作品类型');
+      for(const [type,label] of [['image','品牌设计'],['video','品牌动态']]){
+        const button=document.createElement('button');
+        button.type='button';
+        button.dataset.kind=type;
+        button.textContent=label;
+        button.onclick=()=>selectMedia(currentMedia.findIndex(item=>item.type===type));
+        tabs.append(button);
+      }
+      intro.append(tabs);
+    }
     gallery=createGallery(root.querySelector('.media-stage'));
     cleanup=()=>{gallery?.destroy();gallery=null;};
     selectMedia(0);
@@ -251,7 +269,10 @@
       slide.onclick=open;slide.onkeydown=e=>{if(e.target!==slide)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
       slide.style.opacity='0';stage.append(slide);slides.push({el:slide,media,item:m,visible:null,shouldPlay:null});
     });
-    function updateCount(){countElement.textContent=`${String(activeIndex+1).padStart(2,'0')} / ${String(currentMedia.length).padStart(2,'0')}`;}
+    const tabs=root.querySelectorAll('.myown-tabs button');
+    function updateCount(){
+      tabs.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===currentMedia[activeIndex]?.type)));
+      countElement.textContent=`${String(activeIndex+1).padStart(2,'0')} / ${String(currentMedia.length).padStart(2,'0')}`;}
     function layout(){
       if(held?.dragging)offset=held.desired;
       const oldCenter=centers[activeIndex]??0,relative=offset-oldCenter;let x=0;const h=stage.clientHeight;
