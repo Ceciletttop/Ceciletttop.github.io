@@ -135,14 +135,14 @@ function coverFields(){
     <input id="cover-file" type="file" accept="${imageTypes}" aria-label="上传或更换项目封面">
    </label>
    <div><strong id="cover-mode"></strong>
-    <p class="upload-hint">独立封面只在列表展示，不加入详情轮播。可拖入 JPG、PNG、WebP，最大 10MB。</p>
+    <p class="upload-hint">删除或排序详情素材不会改变封面。可拖入 JPG、PNG、WebP，最大 10MB。</p>
     <button type="button" id="choose-cover">上传封面</button>
     <button type="button" id="pick-cover" aria-expanded="false" aria-controls="cover-options">从素材选择</button>
-    <button type="button" id="auto-cover">恢复自动封面</button>
+    <button type="button" id="add-cover-to-gallery">添加到详情</button>
    </div>
   </div>
   <div id="cover-options" hidden>
-   <p class="upload-hint">选中的图片将移出详情，仅用于项目封面。</p>
+   <p class="upload-hint">选择图片作为封面，原图仍保留在详情中。</p>
    <div class="image-picker"></div>
   </div>
   <p id="cover-error" role="alert"></p>
@@ -155,7 +155,9 @@ function editProject(id){
  openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
  const {showTabs,imageTab,videoTab}=form.elements;
- let coverAsset=p?.coverAsset||null;
+ // Freeze legacy covers before the editable gallery can change.
+ const original=p?.images.find(item=>item.src===p.cover);
+ let coverAsset=p?.coverAsset||(p?.cover?{...original,type:'image',src:p.cover,thumb:p.coverThumb||original?.thumb||p.cover}:null);
  const picker=$('.cover-picker'),coverFile=$('#cover-file'),coverError=$('#cover-error');
  const pickCover=$('#pick-cover'),options=$('#cover-options'),choices=options.querySelector('.image-picker');
  function closeChoices(){
@@ -176,35 +178,30 @@ function editProject(id){
  };
  choices.onclick=e=>{
   const button=e.target.closest('[data-cover-index]');
-  if(!button||busy||media.length<2)return;
+  if(!button||busy)return;
   const index=Number(button.dataset.coverIndex);
-  coverAsset={...media.splice(index,1)[0],galleryOrder:index,fromGallery:true};
+  coverAsset={...media[index]};
   coverError.textContent=error.textContent='';
-  renderMedia();pickCover.focus();toast('已设为独立封面，详情不再显示这张图片');
+  refreshCover();pickCover.focus();toast('已更换封面，详情素材保持不变');
  };
  function refreshCover(){
   closeChoices();
-  pickCover.hidden=media.length<2||!media.some(m=>m.type==='image');
-  const current=coverAsset||media.find(m=>m.type==='image'),preview=$('#cover-preview');
+  pickCover.hidden=!media.some(m=>m.type==='image');
+  const current=coverAsset,preview=$('#cover-preview');
   preview.hidden=!current;
   if(current)preview.src=current.adminThumb||previewSrc(current.thumb||current.src);
   else preview.removeAttribute('src');
-  $('#cover-mode').textContent=coverAsset?'独立封面 · 仅列表展示':'自动封面 · 取详情第一张图片';
+  $('#cover-mode').textContent=coverAsset?'独立封面':'请上传封面或从素材选择';
   $('#choose-cover').textContent=coverAsset?'更换封面':'上传封面';
-  $('#auto-cover').hidden=!coverAsset;
-  $('#auto-cover').textContent=coverAsset?.fromGallery?'放回详情并恢复自动封面':'恢复自动封面';
+  $('#add-cover-to-gallery').hidden=!coverAsset||media.some(m=>m.src===coverAsset.src);
  }
  $('#choose-cover').onclick=()=>coverFile.click();
- $('#auto-cover').onclick=()=>{
-  if(busy)return;
-  if(coverAsset?.fromGallery){
-   const {fromGallery,...image}=coverAsset;
-   media.splice(Math.min(image.galleryOrder??0,media.length),0,image);
-  }
-  if(!media.some(m=>m.type==='image')){
-   coverError.textContent='请先添加一张详情图片，再恢复自动封面。';return;
-  }
-  coverAsset=null;coverError.textContent='';renderMedia();
+ $('#add-cover-to-gallery').onclick=()=>{
+  if(busy||!coverAsset||media.some(m=>m.src===coverAsset.src))return;
+  const {fromGallery,galleryOrder,...image}=coverAsset;
+  const position=fromGallery?Math.min(galleryOrder??0,media.length):media.length;
+  media.splice(position,0,{...image,galleryGroup:image.galleryGroup||'image'});
+  error.textContent='';renderMedia();
  };
  coverFile.onchange=()=>addFiles(coverFile.files,picker);
 
@@ -507,11 +504,10 @@ function editProject(id){
   const images=[],videos=[];
   media.forEach((m,galleryOrder)=>(m.type==='video'?videos:images).push({...m,galleryOrder}));
   if(!media.length){error.textContent='请至少添加一张详情图片或一个视频。';error.scrollIntoView({block:'nearest'});return;}
-  const cover=coverAsset||images[0];
-  if(!cover){coverError.textContent='纯视频项目请上传独立封面。';picker.scrollIntoView({block:'center'});return;}
+  const cover=coverAsset;
+  if(!cover){coverError.textContent='请上传项目封面或从素材选择。';picker.scrollIntoView({block:'center'});return;}
   const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:fd.get('summary').trim(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
-  if(coverAsset)updated.coverAsset=coverAsset;
-  else delete updated.coverAsset;
+  updated.coverAsset=coverAsset;
   updated.galleryTabs={enabled:showTabs.checked,image:imageTab.value.trim(),video:videoTab.value.trim()};
   if(updated.orbitCover&&!images.some(im=>(im.thumb||im.src)===updated.orbitCover))delete updated.orbitCover;
   if(p)data.projects[data.projects.indexOf(p)]=updated;else data.projects.push(updated);
@@ -519,7 +515,7 @@ function editProject(id){
  };
  renderMedia();
 }
-function imagePicker(id){const p=data.projects.find(p=>p.id===id),options=p.coverAsset?[p.coverAsset,...p.images]:p.images;openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${options.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=options[Number(b.dataset.pick)];if(image===p.coverAsset)delete p.orbitCover;else p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
+function imagePicker(id){const p=data.projects.find(p=>p.id===id),options=p.coverAsset?[p.coverAsset,...p.images.filter(im=>im.src!==p.coverAsset.src)]:p.images;openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${options.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=options[Number(b.dataset.pick)];if(image===p.coverAsset)delete p.orbitCover;else p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
 document.addEventListener('click',e=>{if(initializing)return;const b=e.target.closest('button');if(!b)return;
 if(b.dataset.page){page=b.dataset.page;query='';filter='all';render();}
 if(b.dataset.select){const id=b.dataset.select;if(data.selected.includes(id))data.selected=data.selected.filter(x=>x!==id);else data.selected.push(id);changed();render();}
