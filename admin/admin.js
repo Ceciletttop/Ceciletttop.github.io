@@ -148,12 +148,56 @@ function coverFields(){
   <p id="cover-error" role="alert"></p>
  </section>`;
 }
+function summaryField(){
+ return `<div class="summary-field">
+  <div><label for="project-summary">项目介绍</label><button type="button" id="summary-zoom" aria-expanded="false">放大编辑</button></div>
+  <div class="summary-box"><textarea id="project-summary" name="summary" maxlength="2000" rows="1"></textarea></div>
+ </div>`;
+}
+function setupSummary(form,modal,original){
+ const input=form.elements.summary,box=input.parentElement,zoom=form.querySelector('#summary-zoom');
+ // Match the detail paragraph's collapsed whitespace without rewriting untouched content.
+ const singleLine=value=>value.replace(/[ \t\r\n\f]+/g,' ');
+ const initial=singleLine(original);
+ input.value=initial;
+ function fit(){
+  const width=parseFloat(getComputedStyle(input).width);
+  if(!width||!box.clientWidth)return;
+  const scale=Math.min(1,parseFloat(getComputedStyle(box).width)/width);
+  input.style.transform='scale('+scale+')';
+  input.style.height='0px';
+  input.style.height=Math.max(Math.ceil(68/scale),input.scrollHeight+1)+'px';
+  box.style.height=Math.ceil(input.offsetHeight*scale)+'px';
+ }
+ input.addEventListener('input',e=>{
+  if(!e.isComposing&&singleLine(input.value)!==input.value){
+   const caret=singleLine(input.value.slice(0,input.selectionStart)).length;
+   input.value=singleLine(input.value);input.setSelectionRange(caret,caret);
+  }
+  fit();
+ });
+ zoom.onclick=()=>{
+  const large=modal.classList.toggle('summary-wide');
+  zoom.textContent=large?'收起':'放大编辑';
+  zoom.setAttribute('aria-expanded',String(large));
+  fit();input.focus({preventScroll:true});box.scrollIntoView({block:'nearest'});
+ };
+ const observer=new ResizeObserver(fit);
+ observer.observe(box,{box:'border-box'});
+ window.addEventListener('resize',fit);
+ modal.addEventListener('close',()=>{
+  observer.disconnect();window.removeEventListener('resize',fit);modal.classList.remove('summary-wide');
+ },{once:true});
+ fit();
+ return ()=>input.value===initial?original:input.value.trim();
+}
 function editProject(id){
  const p=data.projects.find(p=>p.id===id);
  const media=window.orderedGalleryMedia(p);
  let busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label>${summaryField()}<fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
+ const readSummary=setupSummary(form,modal,p?.summary||'');
  const {showTabs,imageTab,videoTab}=form.elements;
  // Freeze legacy covers before the editable gallery can change.
  const original=p?.images.find(item=>item.src===p.cover);
@@ -506,7 +550,7 @@ function editProject(id){
   if(!media.length){error.textContent='请至少添加一张详情图片或一个视频。';error.scrollIntoView({block:'nearest'});return;}
   const cover=coverAsset;
   if(!cover){coverError.textContent='请上传项目封面或从素材选择。';picker.scrollIntoView({block:'center'});return;}
-  const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:fd.get('summary').trim(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
+  const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:readSummary(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
   updated.coverAsset=coverAsset;
   updated.galleryTabs={enabled:showTabs.checked,image:imageTab.value.trim(),video:videoTab.value.trim()};
   if(updated.orbitCover&&!images.some(im=>(im.thumb||im.src)===updated.orbitCover))delete updated.orbitCover;

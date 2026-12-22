@@ -129,3 +129,13 @@
 #cover-error{color:#a05252;font-size:11px}
 #cover-error:empty{display:none}
 @media(max-width:480px){.cover-picker{grid-template-columns:1fr;gap:10px}}
+
+/* Use the same line measure and type as the detail page, then fit the editor. */
+.summary-field{margin-bottom:19px;font-size:11px;color:#636b78}
+.summary-field>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#summary-zoom{padding:2px 0;border:0;color:#486399;font-size:11px}
+#modal.summary-wide{width:1042px;max-width:99vw}
+.summary-box{overflow:clip;box-sizing:content-box;padding:11px 12px;min-height:68px;border:1px solid #dfe3e9;border-radius:6px}
+.summary-box:focus-within{outline:2px solid #a3b4da}
+#project-summary{display:block;width:min(960px,86.8vw);max-width:none;padding:0;margin:0;border:0;resize:none;outline:none;overflow:hidden;transform-origin:top left;text-align:center;text-wrap:pretty;font:400 clamp(13px,1.05vw,17px)/1.8 Arial,'PingFang SC',sans-serif;color:#333;background:white}
+@media(max-width:600px){#project-summary{width:calc(100vw - 40px)}}
