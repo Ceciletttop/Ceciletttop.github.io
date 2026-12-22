@@ -137,8 +137,13 @@ function coverFields(){
    <div><strong id="cover-mode"></strong>
     <p class="upload-hint">独立封面只在列表展示，不加入详情轮播。可拖入 JPG、PNG、WebP，最大 10MB。</p>
     <button type="button" id="choose-cover">上传封面</button>
+    <button type="button" id="pick-cover" aria-expanded="false" aria-controls="cover-options">从素材选择</button>
     <button type="button" id="auto-cover">恢复自动封面</button>
    </div>
+  </div>
+  <div id="cover-options" hidden>
+   <p class="upload-hint">选中的图片将移出详情，仅用于项目封面。</p>
+   <div class="image-picker"></div>
   </div>
   <p id="cover-error" role="alert"></p>
  </section>`;
@@ -147,12 +152,39 @@ function editProject(id){
  const p=data.projects.find(p=>p.id===id);
  const media=window.orderedGalleryMedia(p);
  let busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。点「仅作封面」会把该图片移出详情。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
  const {showTabs,imageTab,videoTab}=form.elements;
  let coverAsset=p?.coverAsset||null;
  const picker=$('.cover-picker'),coverFile=$('#cover-file'),coverError=$('#cover-error');
+ const pickCover=$('#pick-cover'),options=$('#cover-options'),choices=options.querySelector('.image-picker');
+ function closeChoices(){
+  options.hidden=true;
+  pickCover.setAttribute('aria-expanded','false');
+  choices.replaceChildren();
+ }
+ pickCover.onclick=()=>{
+  if(!options.hidden){closeChoices();return;}
+  if(busy)return;
+  choices.innerHTML=media.map((item,i)=>{
+   if(item.type!=='image')return '';
+   const name=esc(item.original||item.label||('图片 '+(i+1)));
+   return `<button type="button" data-cover-index="${i}" title="${name}"><img loading="lazy" src="${esc(item.adminThumb||previewSrc(item.thumb||item.src))}" alt="${name}"></button>`;
+  }).join('');
+  options.hidden=false;
+  pickCover.setAttribute('aria-expanded','true');
+ };
+ choices.onclick=e=>{
+  const button=e.target.closest('[data-cover-index]');
+  if(!button||busy||media.length<2)return;
+  const index=Number(button.dataset.coverIndex);
+  coverAsset={...media.splice(index,1)[0],galleryOrder:index,fromGallery:true};
+  coverError.textContent=error.textContent='';
+  renderMedia();pickCover.focus();toast('已设为独立封面，详情不再显示这张图片');
+ };
  function refreshCover(){
+  closeChoices();
+  pickCover.hidden=media.length<2||!media.some(m=>m.type==='image');
   const current=coverAsset||media.find(m=>m.type==='image'),preview=$('#cover-preview');
   preview.hidden=!current;
   if(current)preview.src=current.adminThumb||previewSrc(current.thumb||current.src);
@@ -237,7 +269,6 @@ function editProject(id){
   nearby.disconnect();
   grid.querySelectorAll('video').forEach(v=>v.pause());
   refreshCover();
-  const cover=coverAsset?-1:media.findIndex(m=>m.type==='image');
   grid.innerHTML=media.map((m,i)=>{
    const video=m.type==='video',kind=video?'视频':'图片';
    const name=esc(m.original||m.label||kind+' '+(i+1));
@@ -247,25 +278,16 @@ function editProject(id){
        <span>${m.size?(m.size/1000000).toFixed(1)+' MB':'视频预览'}</span>
       </div>`
     :`<img class="sort-handle" draggable="false" tabindex="0" alt="${name}" loading="lazy">`;
-   return `<div data-sort-index="${i}" class="upload-tile ${i===cover?'is-cover':''}" title="拖动排序，或按 Alt + 左右方向键移动">
-    <div class="upload-tile-toolbar"><span class="cover-label">${i===cover?'封面':video?'视频':''}</span>
+   return `<div data-sort-index="${i}" class="upload-tile" title="拖动排序，或按 Alt + 左右方向键移动">
+    <div class="upload-tile-toolbar"><span class="cover-label">${video?'视频':''}</span>
      <button type="button" data-remove-index="${i}" aria-label="删除${kind} ${i+1}：${name}" class="danger" title="删除${kind}">×</button></div>
-    ${preview}<span class="upload-filename" title="${name}">${name}</span>${groupSelect(m.type,i)}
-    ${video?'':`<button type="button" class="only-cover" data-only-cover="${i}">仅作封面</button>`}</div>`;
+    ${preview}<span class="upload-filename" title="${name}">${name}</span>${groupSelect(m.type,i)}</div>`;
   }).join('');
   syncMedia();
   grid.querySelectorAll('img.sort-handle').forEach(el=>nearby.observe(el));
  }
  grid.onclick=e=>{
   if(busy)return;
-  const only=e.target.closest('[data-only-cover]');
-  if(only){
-   if(media.length===1){error.textContent='详情至少需要一项素材，请先添加图片或视频。';error.scrollIntoView({block:'nearest'});return;}
-   const index=Number(only.dataset.onlyCover);
-   coverAsset={...media.splice(index,1)[0],galleryOrder:index,fromGallery:true};
-   coverError.textContent=error.textContent='';
-   renderMedia();toast('已设为独立封面，详情不再显示这张图片');return;
-  }
   const play=e.target.closest('[data-preview]');
   if(play){
    const item=media[Number(play.dataset.preview)],video=document.createElement('video');
