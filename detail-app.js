@@ -30,7 +30,7 @@
   function announce(text){document.querySelector('#announcer').textContent=text;}
   function pauseMedia(scope=document){scope.querySelectorAll('video').forEach(v=>v.pause());}
   function mediaFor(p){
-    return window.orderedGalleryMedia(p).map(m=>m.type==='video'?{...m,thumb:p.coverThumb}:m);
+    return window.orderedGalleryMedia(p).map(m=>m.type==='video'&&!p.coverAsset?{...m,thumb:p.coverThumb}:m);
   }
   function titleSVG(){return `<h1 class="scene-title"><span class="sr-only">Creative Portfolio</span><svg aria-hidden="true" viewBox="0 0 690 212"><defs>
     <g id="glass-title-shape"><text x="2" y="92" font-size="99" textLength="570" lengthAdjust="spacingAndGlyphs">CREATIVE</text><text x="2" y="194" font-size="99" textLength="670" lengthAdjust="spacingAndGlyphs">PORTFOLIO</text></g>
@@ -360,7 +360,7 @@
       const slide=document.createElement('div');slide.className='media-slide gallery-card';slide.dataset.media=i;slide.tabIndex=0;slide.setAttribute('role','button');slide.setAttribute('aria-label',`View ${m.label} full screen`);
       const media=document.createElement(m.type==='video'?'video':'img');
       media.draggable=false;
-      if(m.type==='video'){media.muted=true;media.defaultMuted=true;media.loop=false;media.autoplay=i===0;media.playsInline=true;media.preload='none';media.poster=m.poster||coverPreview(activeProject);media.addEventListener('loadedmetadata',()=>{if(expanded && !disposed)prepareScrubPreview(media);if(!disposed&&media.videoWidth&&media.videoHeight&&(m.width!==media.videoWidth||m.height!==media.videoHeight)){m.width=media.videoWidth;m.height=media.videoHeight;layout();}});}
+      if(m.type==='video'){media.muted=true;media.defaultMuted=true;media.loop=false;media.autoplay=i===0;media.playsInline=true;media.preload='none';if(m.poster||!activeProject.coverAsset)media.poster=m.poster||coverPreview(activeProject);media.addEventListener('loadedmetadata',()=>{if(expanded && !disposed)prepareScrubPreview(media);if(!disposed&&media.videoWidth&&media.videoHeight&&(m.width!==media.videoWidth||m.height!==media.videoHeight)){m.width=media.videoWidth;m.height=media.videoHeight;layout();}});}
       else{media.alt=m.label;media.decoding='async';}
       if(m.type==='video')media.addEventListener('seeked',()=>{
         // The native timeline can swallow Space after a mouse seek.

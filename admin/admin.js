@@ -14,6 +14,7 @@ function previewSrc(src){
 }
 function cardPreview(p,selection){
  const src=selection?orbitImg(p):img(p);
+ if(p.coverAsset&&src===img(p))return p.coverAsset.adminThumb||previewSrc(src);
  return p.images.find(im=>(im.thumb||im.src)===src)?.adminThumb||previewSrc(src);
 }
 function makePreview(im,src){
@@ -33,11 +34,24 @@ let draftDB, revision=0, initializing=true;
 function validDraft(value){return value?.version===1&&Array.isArray(value.projects)&&Array.isArray(value.categories)&&Array.isArray(value.selected)&&value.hello;}
 function openDraftDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open('cecile-admin',1);request.onupgradeneeded=()=>request.result.createObjectStore('drafts');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(new Error('数据库被占用'));});}
 function accessDraft(mode,value){return new Promise((resolve,reject)=>{const tx=draftDB.transaction('drafts',mode),store=tx.objectStore('drafts'),request=mode==='readonly'?store.get(KEY):store.put(value,KEY);tx.oncomplete=()=>resolve(request.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('保存中断'));});}
+// Apply the cover-only migration to matching drafts without replacing other edits.
+function upgradeCoverDraft(){
+ if(data.revision!=='2932807b-c402-460a-b426-b5a0f4ae1b8c'||initial.revision!=='8ec5e429-1cb8-4cb4-9119-01c40ceff869')return;
+ const published=initial.projects.find(p=>p.id==='project-8724138c-241a-4f7d-bf08-cc99c218f79f');
+ const draft=data.projects.find(p=>p.id===published?.id);
+ if(draft&&published?.coverAsset&&!draft.coverAsset&&draft.cover===published.cover){
+  const index=draft.images.findIndex(im=>im.src===published.cover);
+  if(index>=0&&draft.images.length+(draft.videos?.length||0)>1){
+   draft.coverAsset={...draft.images.splice(index,1)[0],fromGallery:true};
+  }
+ }
+ data.revision=initial.revision;
+}
 async function boot(){
  $('#save').disabled=true;$('#export').disabled=true;
  try{draftDB=await openDraftDB();const saved=await accessDraft('readonly');if(validDraft(saved))data=saved;}
  catch{toast('本机数据库不可用；可以编辑和导出，保存暂不可用');}
- finally{if(!data.revision&&initial.revision)data.revision=initial.revision;initializing=false;$('#save').disabled=false;$('#export').disabled=false;render();}
+ finally{upgradeCoverDraft();if(!data.revision&&initial.revision)data.revision=initial.revision;initializing=false;$('#save').disabled=false;$('#export').disabled=false;render();}
 }
 async function save(){
  if(initializing)return;const button=$('#save');button.disabled=true;const savedRevision=revision;
@@ -113,13 +127,55 @@ function uploadFields(){
  return `<div class="upload-areas">${area('image','project-files')}${area('video','video-files')}</div>
   <div id="compression-panel" aria-live="polite"></div><p id="form-error" role="alert"></p>`;
 }
+function coverFields(){
+ return `<section class="project-cover">
+  <h3 class="media-title">项目封面</h3>
+  <div class="cover-picker">
+   <label><img id="cover-preview" alt="项目封面预览" hidden><span>＋ 上传封面</span>
+    <input id="cover-file" type="file" accept="${imageTypes}" aria-label="上传或更换项目封面">
+   </label>
+   <div><strong id="cover-mode"></strong>
+    <p class="upload-hint">独立封面只在列表展示，不加入详情轮播。可拖入 JPG、PNG、WebP，最大 10MB。</p>
+    <button type="button" id="choose-cover">上传封面</button>
+    <button type="button" id="auto-cover">恢复自动封面</button>
+   </div>
+  </div>
+  <p id="cover-error" role="alert"></p>
+ </section>`;
+}
 function editProject(id){
  const p=data.projects.find(p=>p.id===id);
  const media=window.orderedGalleryMedia(p);
  let busy=false, alive=true, compressionController=null;
- openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动图片或视频调整前台顺序，第一张图片用作封面。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
+ openModal(`<h2>${p?'编辑项目':'新增项目'}</h2><p>设置项目信息，添加图片和视频。保存草稿后，点击「发布到网站」更新公开网站。</p><form id="project-form"><div class="project-fields"><label class="field">英文项目名<input name="en" required maxlength="80" value="${esc(p?.en||'')}" placeholder="PROJECT NAME"></label><label class="field">中文项目名<input name="title" required maxlength="80" value="${esc(p?.title||'')}" placeholder="为作品起一个名字"></label><label class="field">项目介绍<textarea name="summary" maxlength="2000">${esc(p?.summary||'')}</textarea></label><fieldset class="project-categories"><legend>项目分类（可多选）</legend><div>${data.categories.map(c=>`<label><input type="checkbox" name="category" value="${esc(c.id)}"${p?.categoryIds?.includes(c.id)?' checked':''}> ${esc(c.name)}</label>`).join('') || '暂无分类'}</div></fieldset>${coverFields()}${galleryTabFields(p)}${uploadFields()}<h3 class="media-title" id="media-title"></h3><p class="upload-hint">拖动素材调整详情顺序。点「仅作封面」会把该图片移出详情。</p><div id="upload-grid" class="upload-grid"></div><span id="sort-status" class="sr-only" role="status" aria-live="polite"></span></div><div class="modal-actions"><button type="button" data-close>取消</button><button type="submit" class="primary" id="project-submit">${p?'保存项目':'创建项目'}</button></div></form>`);
  const form=$('#project-form'),grid=$('#upload-grid'),error=$('#form-error'),submit=$('#project-submit'),modal=$('#modal');
  const {showTabs,imageTab,videoTab}=form.elements;
+ let coverAsset=p?.coverAsset||null;
+ const picker=$('.cover-picker'),coverFile=$('#cover-file'),coverError=$('#cover-error');
+ function refreshCover(){
+  const current=coverAsset||media.find(m=>m.type==='image'),preview=$('#cover-preview');
+  preview.hidden=!current;
+  if(current)preview.src=current.adminThumb||previewSrc(current.thumb||current.src);
+  else preview.removeAttribute('src');
+  $('#cover-mode').textContent=coverAsset?'独立封面 · 仅列表展示':'自动封面 · 取详情第一张图片';
+  $('#choose-cover').textContent=coverAsset?'更换封面':'上传封面';
+  $('#auto-cover').hidden=!coverAsset;
+  $('#auto-cover').textContent=coverAsset?.fromGallery?'放回详情并恢复自动封面':'恢复自动封面';
+ }
+ $('#choose-cover').onclick=()=>coverFile.click();
+ $('#auto-cover').onclick=()=>{
+  if(busy)return;
+  if(coverAsset?.fromGallery){
+   const {fromGallery,...image}=coverAsset;
+   media.splice(Math.min(image.galleryOrder??0,media.length),0,image);
+  }
+  if(!media.some(m=>m.type==='image')){
+   coverError.textContent='请先添加一张详情图片，再恢复自动封面。';return;
+  }
+  coverAsset=null;coverError.textContent='';renderMedia();
+ };
+ coverFile.onchange=()=>addFiles(coverFile.files,picker);
+
  const areas=[...form.querySelectorAll('[data-upload]')];
  // The original image/video keys identify the two tabs, independently of file type.
  function groupSelect(type,index){
@@ -180,7 +236,8 @@ function editProject(id){
  function renderMedia(){
   nearby.disconnect();
   grid.querySelectorAll('video').forEach(v=>v.pause());
-  const cover=media.findIndex(m=>m.type==='image');
+  refreshCover();
+  const cover=coverAsset?-1:media.findIndex(m=>m.type==='image');
   grid.innerHTML=media.map((m,i)=>{
    const video=m.type==='video',kind=video?'视频':'图片';
    const name=esc(m.original||m.label||kind+' '+(i+1));
@@ -193,13 +250,22 @@ function editProject(id){
    return `<div data-sort-index="${i}" class="upload-tile ${i===cover?'is-cover':''}" title="拖动排序，或按 Alt + 左右方向键移动">
     <div class="upload-tile-toolbar"><span class="cover-label">${i===cover?'封面':video?'视频':''}</span>
      <button type="button" data-remove-index="${i}" aria-label="删除${kind} ${i+1}：${name}" class="danger" title="删除${kind}">×</button></div>
-    ${preview}<span class="upload-filename" title="${name}">${name}</span>${groupSelect(m.type,i)}</div>`;
+    ${preview}<span class="upload-filename" title="${name}">${name}</span>${groupSelect(m.type,i)}
+    ${video?'':`<button type="button" class="only-cover" data-only-cover="${i}">仅作封面</button>`}</div>`;
   }).join('');
   syncMedia();
   grid.querySelectorAll('img.sort-handle').forEach(el=>nearby.observe(el));
  }
  grid.onclick=e=>{
   if(busy)return;
+  const only=e.target.closest('[data-only-cover]');
+  if(only){
+   if(media.length===1){error.textContent='详情至少需要一项素材，请先添加图片或视频。';error.scrollIntoView({block:'nearest'});return;}
+   const index=Number(only.dataset.onlyCover);
+   coverAsset={...media.splice(index,1)[0],galleryOrder:index,fromGallery:true};
+   coverError.textContent=error.textContent='';
+   renderMedia();toast('已设为独立封面，详情不再显示这张图片');return;
+  }
   const play=e.target.closest('[data-preview]');
   if(play){
    const item=media[Number(play.dataset.preview)],video=document.createElement('video');
@@ -345,23 +411,28 @@ function editProject(id){
   finally{compressionController=null;panel.replaceChildren();}
  }
  async function addFiles(files,area){
-  const zone=area.querySelector('.upload-zone'),input=area.querySelector('input');
+  const isCover=area===picker;
+  const zone=isCover?picker:area.querySelector('.upload-zone'),input=area.querySelector('input');
+  const status=isCover?coverError:error;
   const kind=showTabs.checked?area.dataset.upload:'mixed';
   if(busy||!alive||sorting)return;
   const list=Array.from(files);if(!list.length)return;
-  busy=true;showTabs.disabled=submit.disabled=true;
+  if(isCover&&(list.length!==1||!imageTypes.split(',').includes(list[0].type))){
+   coverError.textContent='请选择一张 JPG、PNG 或 WebP 图片。';input.value='';return;
+  }
+  busy=true;coverFile.disabled=showTabs.disabled=submit.disabled=true;
   areas.forEach(item=>item.querySelector('input').disabled=true);
-  zone.setAttribute('aria-busy','true');error.textContent='正在读取文件…';const errors=[];
+  zone.setAttribute('aria-busy','true');status.textContent='正在读取文件…';const errors=[];
   for(let file of list){
    if(!alive)break;
-   const videoType=/\.mp4$/i.test(file.name)?'video/mp4':/\.webm$/i.test(file.name)?'video/webm':/\.mov$/i.test(file.name)?'video/quicktime':null;
+   const videoType=isCover?null:/\.mp4$/i.test(file.name)?'video/mp4':/\.webm$/i.test(file.name)?'video/webm':/\.mov$/i.test(file.name)?'video/quicktime':null;
    const isVideo=Boolean(videoType);let type=isVideo?videoType:file.type;
    if(!isVideo&&!imageTypes.split(',').includes(type)){errors.push(`${file.name}：仅支持 JPG、PNG、WebP、MP4、WebM 或 MOV`);continue;}
    const galleryGroup=kind==='mixed'?(isVideo?'video':'image'):kind;
    if(!file.size){errors.push(`${file.name}：文件为空`);continue;}
    if(!isVideo&&file.size>10*1024*1024){errors.push(`${file.name}：超过 10MB`);continue;}
    const key=[file.name,file.size,file.lastModified].join(':');const listForType=media.filter(m=>m.type===(isVideo?'video':'image'));
-   if(listForType.some(im=>im.uploadKey===key&&(!showTabs.checked||(im.galleryGroup||(isVideo?'video':'image'))===galleryGroup)))continue;
+   if(!isCover&&listForType.some(im=>im.uploadKey===key&&(!showTabs.checked||(im.galleryGroup||(isVideo?'video':'image'))===galleryGroup)))continue;
    try{
     const originalSize=file.size,originalName=file.name;
     if(isVideo&&file.size>100000000){const compressed=await confirmAndCompress(file);if(!compressed){errors.push(`${file.name}：已跳过`);continue;}file=compressed;type=file.type;}
@@ -370,24 +441,28 @@ function editProject(id){
     const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('读取失败'));r.readAsDataURL(isVideo?file.slice(0,file.size,type):file);});
     const dimensions=videoSize||await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({width:im.naturalWidth,height:im.naturalHeight,adminThumb:makePreview(im,src)});im.onerror=()=>reject(new Error('图片损坏'));im.src=src;});
     if(!alive)break;
-    if(isVideo){media.push({src,type:'video',label:file.name,original:file.name,size:file.size,...(originalSize!==file.size?{compressed:true,originalSize,originalName}:{}),uploadKey:key,galleryGroup,...dimensions});}
+    if(isCover){
+     coverAsset={src,thumb:src,type:'image',original:file.name,...dimensions};
+    }else if(isVideo){media.push({src,type:'video',label:file.name,original:file.name,size:file.size,...(originalSize!==file.size?{compressed:true,originalSize,originalName}:{}),uploadKey:key,galleryGroup,...dimensions});}
     else{media.push({src,thumb:src,type:'image',label:file.name,original:file.name,uploadKey:key,galleryGroup,...dimensions});}
     renderMedia();
    }catch(failure){errors.push(`${file.name}：${failure.message||'无法读取文件'}`);}
   }
   if(!alive)return;
-  busy=false;showTabs.disabled=submit.disabled=false;
+  busy=false;coverFile.disabled=showTabs.disabled=submit.disabled=false;
   areas.forEach(item=>item.querySelector('input').disabled=false);
-  zone.removeAttribute('aria-busy');input.value='';error.textContent=errors.join('；');
+  zone.removeAttribute('aria-busy');input.value='';status.textContent=errors.join('；');
  }
  for(const area of areas){
   const input=area.querySelector('input');
   input.onchange=()=>addFiles(input.files,area);
  }
  function highlight(area){
+  picker.classList.toggle('is-dragging',area===picker&&!busy);
   for(const item of areas)item.querySelector('.upload-zone').classList.toggle('is-dragging',item===area&&!busy);
  }
  function targetArea(e){
+  if(picker.contains(e.target))return picker;
   return showTabs.checked?e.target.closest('[data-upload]'):areas[0];
  }
  const dragEvents=new AbortController();
@@ -409,9 +484,12 @@ function editProject(id){
   if(!en||!title){error.textContent='项目名称不能只包含空格。';return;}
   const images=[],videos=[];
   media.forEach((m,galleryOrder)=>(m.type==='video'?videos:images).push({...m,galleryOrder}));
-  if(!images.length){error.textContent='请至少选择一张项目图片作为封面。';return;}
-  const cover=images[0];
+  if(!media.length){error.textContent='请至少添加一张详情图片或一个视频。';error.scrollIntoView({block:'nearest'});return;}
+  const cover=coverAsset||images[0];
+  if(!cover){coverError.textContent='纯视频项目请上传独立封面。';picker.scrollIntoView({block:'center'});return;}
   const updated={...(p||{id:'project-'+crypto.randomUUID(),videos:[],tags:[]}),en,title,summary:fd.get('summary').trim(),images,videos,cover:cover.src,coverThumb:cover.thumb||cover.src,categoryIds:fd.getAll('category')};
+  if(coverAsset)updated.coverAsset=coverAsset;
+  else delete updated.coverAsset;
   updated.galleryTabs={enabled:showTabs.checked,image:imageTab.value.trim(),video:videoTab.value.trim()};
   if(updated.orbitCover&&!images.some(im=>(im.thumb||im.src)===updated.orbitCover))delete updated.orbitCover;
   if(p)data.projects[data.projects.indexOf(p)]=updated;else data.projects.push(updated);
@@ -419,7 +497,7 @@ function editProject(id){
  };
  renderMedia();
 }
-function imagePicker(id){const p=data.projects.find(p=>p.id===id);openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${p.images.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=p.images[Number(b.dataset.pick)];p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
+function imagePicker(id){const p=data.projects.find(p=>p.id===id),options=p.coverAsset?[p.coverAsset,...p.images]:p.images;openModal(`<h2>选择展示图片</h2><p>${esc(p.en)} · 选择用于首页旋转画廊的图片</p><div class="image-picker">${options.map((im,i)=>`<button data-pick="${i}" class="${orbitImg(p)===(im.thumb||im.src)?'active':''}" aria-label="选择第 ${i+1} 张图片"><img src="${esc(im.adminThumb||previewSrc(im.thumb||im.src))}" alt="${esc(im.label||p.title)}"></button>`).join('')}</div><div class="modal-actions"><button data-close>取消</button></div>`);$('#modal').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const image=options[Number(b.dataset.pick)];if(image===p.coverAsset)delete p.orbitCover;else p.orbitCover=image.thumb||image.src;changed();$('#modal').close();render();});}
 document.addEventListener('click',e=>{if(initializing)return;const b=e.target.closest('button');if(!b)return;
 if(b.dataset.page){page=b.dataset.page;query='';filter='all';render();}
 if(b.dataset.select){const id=b.dataset.select;if(data.selected.includes(id))data.selected=data.selected.filter(x=>x!==id);else data.selected.push(id);changed();render();}
