@@ -115,3 +115,6 @@
 .clip-preview button[data-preview]{width:32px;height:32px;border-radius:50%;color:white;background:#ffffff26;font-size:13px;padding-left:7px}
 .clip-preview>span{position:absolute;bottom:5px;right:6px;font-size:9px}
 .clip-preview video{position:absolute;inset:0;width:100%;height:100%;background:#10121a;cursor:auto}
+
+.cover-button[data-edit]{height:auto;aspect-ratio:16/9}
+.cover-button[data-edit] img{position:absolute;inset:0}
